@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Compressed requests are learned.** `typesafe-sdk` 0.7.5 and later send request bodies of 1 KiB or more with `Content-Encoding: zstd` (always on Python 3.14, and with the SDK's `zstd` extra before). The proxy read every body as JSON, so these requests were forwarded as `not_understood`: Jev answered them, but their tasks never learned and nothing was answered locally. Callers with short requests, an older SDK, or Python 3.13 and earlier without the extra were not affected. This affects every earlier release.
+  - The proxy now decodes a zstd body and reads that. Jev still gets the caller's bytes, compressed as they were sent. Image requests (multipart bodies) are read the same way.
+  - A body is decoded only up to the size it could have had uncompressed: `max_body_mb`, or `max_image_body_mb` for an image request whose compressed body is itself above `max_body_mb`. So a small body can't expand into a large one.
+  - Anything else compressed goes to Jev unread, counted as `jevstiller_unrouted_total{reason="content_encoding"}`: another coding, more than one frame, bytes after the frame, a frame that needs a window above 8 MiB (zstd's levels 20 to 22), or a body that decodes to more than the limit.
+  - New dependency on Python 3.13 and earlier: `backports-zstd` (zstd is in the standard library from 3.14).
+  - `uv.lock` and the image move to `typesafe-sdk` 0.7.5, so the tests run the SDK that compresses. Tests in `tests/test_request_encoding.py`.
+
 ## 0.6.0 — 2026-10-31
 
 Questions about images can now be learned and answered locally (experimental, off by default). Also fixes from the fifth security audit, several of which affect earlier releases, and text encoders that handle 1.9–3× as many texts a second under load.

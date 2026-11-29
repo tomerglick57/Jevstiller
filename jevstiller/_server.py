@@ -33,6 +33,7 @@ import math
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import uuid
@@ -56,6 +57,14 @@ from ._metrics import Registry as MetricsRegistry
 from ._task import NOUL_LABELS, canonical_json, noul_labels, state_text
 from .teachers import TeacherOutput
 
+try:                                                      # as typesafe-sdk finds it: the standard library from 3.14
+    if sys.version_info >= (3, 14):
+        from compression import zstd as _zstd
+    else:
+        from backports import zstd as _zstd
+except ImportError:                                       # a Python built without zstd: such bodies are forwarded
+    _zstd = None
+
 log = logging.getLogger("jevstiller.server")
 access_log = logging.getLogger("jevstiller.access")
 
@@ -78,6 +87,9 @@ def _nominated(raw: Sequence[tuple[bytes, bytes]]) -> set[str]:
     return {t.strip().lower() for k, v in raw if k.lower() == b"connection"
             for t in v.decode("latin-1").split(",") if t.strip()}
 KNOWN_FIELDS = {"state", "model", "questions"}
+ENCODED = "content_encoding"                              # unrouted: a compressed body the proxy doesn't read
+ZSTD_WINDOW_LOG = 23                                      # frames needing a window above 8 MiB (zstd's levels 20-22)
+                                                          # are forwarded unread: the decoder allocates the window
 IMAGES_HEADER = b"typesafe-danger-zone-images"            # Jev 1.14: required on every request that sends an image
 NOUL_FIELDS = {"type", "instructions", "criteria"}      # a noul question with anything else is forwarded as is
 LOCAL_PATHS = ("/healthz", "/readyz", "/metrics")          # served by the proxy itself, never forwarded
@@ -240,6 +252,34 @@ def _noul_value(res: Any, cutoffs: Sequence[float]) -> float:
 def _images_requested(raw: Sequence[tuple[bytes, bytes]]) -> bool:
     """The request carries Jev's opt-in header for images, `TypeSafe-Danger-Zone-Images: true`."""
     return any(k.lower() == IMAGES_HEADER and v.strip().lower() == b"true" for k, v in raw)
+
+
+def _content_coding(raw: Sequence[tuple[bytes, bytes]]) -> str | None:
+    """The request body's Content-Encoding: None (not compressed), "zstd" (what typesafe-sdk sends from 0.7.5 for
+    bodies of 1 KiB or more), or "?" for anything else, which the proxy forwards unread."""
+    values = [v.decode("latin-1").strip().lower() for k, v in raw if k.lower() == b"content-encoding"]
+    if not values:
+        return None
+    return "zstd" if values == ["zstd"] else "?"
+
+
+def _unzstd(data: bytes, limit: int) -> bytes | None:
+    """`data` decoded, when it is exactly one complete zstd frame holding at most `limit` bytes; else None.
+
+    At most `limit + 1` bytes are ever produced, so a small body can't expand into a large one. Bytes after the
+    frame, a second frame or a cut-off frame are not decoded: Jev might read them differently, so Jev decides."""
+    if _zstd is None:
+        return None
+    try:
+        d = _zstd.ZstdDecompressor(options={_zstd.DecompressionParameter.window_log_max: ZSTD_WINDOW_LOG})
+        out = d.decompress(data, max_length=limit + 1)
+        while not d.eof and not d.needs_input and len(out) <= limit:
+            out += d.decompress(b"", max_length=limit + 1 - len(out))
+    except Exception:
+        return None
+    if len(out) > limit or not d.eof or d.unused_data:
+        return None
+    return out
 
 
 def _body_limit(settings: ProxySettings, method: str, path: str, raw: Sequence[tuple[bytes, bytes]]) -> int:
@@ -415,12 +455,24 @@ class Proxy:
         image: _images.ImageRequest | None = None
         req: Any = None
         multipart = ctype.lower().startswith("multipart/")
-        if not multipart and len(body) <= self.settings.max_body_bytes:
+        small = len(body) <= self.settings.max_body_bytes
+        # `body` goes to Jev as the caller sent it; `data` is what the proxy reads. typesafe-sdk 0.7.5 and later
+        # send bodies of 1 KiB or more zstd-compressed: read as JSON they were `not_understood`, so such callers
+        # got every answer from Jev and no task ever learned.
+        data: bytes | None = body
+        coding = _content_coding(request.headers.raw)
+        if coding is not None:
+            # decoded here only when that is as cheap as reading the JSON; a request with images is decoded where
+            # it is read (_read_image), behind the same checks as the reading
+            data = _unzstd(body, self.settings.max_body_bytes) if coding == "zstd" and small and not multipart else None
+            if coding != "zstd" or _zstd is None or (data is None and small and not multipart):
+                return await self._plain_forward(request, body, kh, ENCODED, t0, log_rec)
+        if data is not None and not multipart and small:
             try:
-                req = json.loads(body)
+                req = json.loads(data)
             except Exception:                           # includes RecursionError on absurd nesting
                 req = None
-        if multipart or len(body) > self.settings.max_body_bytes or (isinstance(req, dict) and "assets" in req):
+        if multipart or not small or (isinstance(req, dict) and "assets" in req):
             # images (Jev 1.14): a multipart body, `assets`, or a body only a request with images may send
             if self.manager.image_encoder is None:
                 return await self._plain_forward(request, body, kh, "images", t0, log_rec)
@@ -430,7 +482,7 @@ class Proxy:
                 return await self._plain_forward(request, body, kh, "overloaded", t0, log_rec)
             self._image_reads += 1
             try:
-                read = await anyio.to_thread.run_sync(_images.read, ctype, body,
+                read = await anyio.to_thread.run_sync(self._read_image, ctype, body, data,
                                                       _images_requested(request.headers.raw))
             except Exception as e:                      # a mistake here forwards the request, never fails it
                 log.warning("image request not readable (%s); forwarding", type(e).__name__)
@@ -546,6 +598,21 @@ class Proxy:
         for n in others:
             reasons[n] = "unsupported"
         return self._upstream_reply(resp, reasons, t0, log_rec)
+
+    def _read_image(self, ctype: str, body: bytes, data: bytes | None, requested: bool) -> _images.ImageRequest | str:
+        """An image request as an image task can take it, or the reason it goes to Jev as it is. `data` is the
+        body as the proxy reads it, None when it is compressed and not decoded yet.
+
+        Decoded, a body may be as large as it could have been uncompressed: `max_body_bytes`, or Jev's limit for
+        image requests when the compressed body is itself above `max_body_bytes` and so holds one of the
+        `max_large_bodies` slots. A few KiB that decode to an image of several MiB would be held without one."""
+        if data is None:
+            s = self.settings
+            limit = s.max_body_bytes if len(body) <= s.max_body_bytes else max(s.max_body_bytes, s.max_image_body_bytes)
+            data = _unzstd(body, limit)
+            if data is None:
+                return ENCODED
+        return _images.read(ctype, data, requested)
 
     def _overloaded(self, image: _images.ImageRequest | None = None) -> bool:
         """The shared encoder (the image encoder, for a request with an image) is so backed up that a local answer

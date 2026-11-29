@@ -13,7 +13,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
-from test_proxy import GOOD, serve
+from test_proxy import GOOD, sent, serve, zstd
 
 from jevstiller import Admission, Config, HashEncoder, TaskManager, _images
 from jevstiller.server import KeyRegistry, ProxySettings, create_app
@@ -154,7 +154,7 @@ class ColourJev:
 
     async def system_one(self, request: Request):
         self.calls += 1
-        body, ct = await request.body(), request.headers.get("content-type", "")
+        body, ct = await sent(request), request.headers.get("content-type", "")
         if ct.startswith("multipart/"):
             assert request.headers.get("typesafe-danger-zone-images") == "true"
             parts = _images._multipart(ct, body)              # any image request, in the scope of v1 or not
@@ -217,6 +217,54 @@ def test_an_image_question_is_learned_and_answered_locally(image_stack, tmp_path
     assert png("red", seed=0)[100:200] not in store.read_bytes()      # no image bytes stored
     metrics = app.state.metrics.render()
     assert "jevstiller_unrouted_total" not in metrics or 'reason="images"' not in metrics
+
+
+def test_a_compressed_image_request_is_read_like_a_plain_one(image_stack):
+    """typesafe-sdk 0.7.5 and later zstd-compress image requests too (the whole multipart body)."""
+    proxy, jev, m, app = image_stack
+    ct, body = request_body(png("red"))
+    r = httpx.post(f"{proxy}/v1/systemone", content=zstd.compress(body), timeout=30,
+                   headers={"authorization": f"Bearer {GOOD}", "content-type": ct, "content-encoding": "zstd", **HEADER})
+    assert r.status_code == 200 and "label" in json.loads(r.headers["x-jevstiller-detail"])
+    [info] = m.tasks()
+    assert info.modality == "image" and "jevstiller_unrouted_total{" not in app.state.metrics.render()
+    ask(proxy, png("red"))                              # uncompressed: the same question, the same task
+    assert len(m.tasks()) == 1
+
+
+def test_a_compressed_image_request_may_decode_to_what_it_could_have_been_sent_as(tmp_path):
+    """Above `max_body_bytes` a request holds one of the `max_large_bodies` slots while its bytes arrive. A small
+    compressed body that decodes to more would be held without one, so it is forwarded unread; one that is itself
+    above `max_body_bytes` holds a slot, and is read up to Jev's limit."""
+    jev = ColourJev()
+    m = TaskManager(tmp_path, None, HashEncoder(dim=64), Config(training="manual"),
+                    admission=Admission(min_requests=1), janitor_interval_s=3600, image_encoder=ColourEncoder())
+    keys = KeyRegistry(b"salt", 3600)
+    keys.accept(keys.hash(GOOD))
+    flat = io.BytesIO()                                 # one colour, stored uncompressed: ~270 KB that zstd shrinks
+    Image.new("RGB", (300, 300), COLOURS["red"]).save(flat, format="PNG", compress_level=0)
+
+    def send(image):
+        ct, body = request_body(image)
+        packed = zstd.compress(body)
+        r = httpx.post(f"{proxy}/v1/systemone", content=packed, timeout=30,
+                       headers={"authorization": f"Bearer {GOOD}", "content-type": ct, "content-encoding": "zstd",
+                                **HEADER})
+        assert r.status_code == 200 and r.headers["x-jevstiller-source"] == "upstream"
+        return len(packed), len(body)
+
+    with serve(jev.app()) as up:
+        app = create_app(m, ProxySettings(upstream=up, max_body_bytes=20_000), keys)
+        with serve(app) as proxy:
+            sent_bytes, decoded = send(flat.getvalue())
+            assert sent_bytes < 20_000 < decoded
+            assert m.tasks() == []
+            assert 'jevstiller_unrouted_total{reason="content_encoding"} 1' in app.state.metrics.render()
+            sent_bytes, decoded = send(png("red"))       # noise: as large compressed
+            assert 20_000 < sent_bytes
+            assert [i.modality for i in m.tasks()] == ["image"]
+            assert 'reason="content_encoding"} 1' in app.state.metrics.render()
+    m.close()
 
 
 def test_the_same_question_about_text_is_another_task(image_stack):
