@@ -439,6 +439,10 @@ def test_a_model_that_isnt_baked_in_stops_the_server_saying_which(tmp_path, args
     another text encoder) and that model not baked in failed at start with the hub library's "check your
     connection" traceback. An image with a model baked in stays offline (docs/deploy.md, "Models and the
     network"): the server now stops saying which model is missing and the build argument that bakes it in."""
+    try:
+        import onnxruntime  # noqa: F401
+    except ImportError as e:     # e.g. onnxruntime 1.16 (the lowest job) where glibc refuses its executable stack
+        pytest.skip(f"ONNX Runtime doesn't load here, so the server stops before it looks for the model: {e}")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("JEVSTILLER_", "TYPESAFE_", "HF_"))}
     env.update(HF_HUB_OFFLINE="1", HF_HOME=str(tmp_path / "models"), JEVSTILLER_DATA_DIR=str(tmp_path / "data"))
     r = subprocess.run([sys.executable, "-c", "from jevstiller._cli import main; main()", "serve", "--port", "0", *args],
@@ -446,3 +450,23 @@ def test_a_model_that_isnt_baked_in_stops_the_server_saying_which(tmp_path, args
     assert r.returncode == 1, r.stderr
     assert "isn't in the local model cache" in r.stderr and "HF_HUB_OFFLINE is set" in r.stderr, r.stderr
     assert build_arg in r.stderr and "Traceback" not in r.stderr, r.stderr
+
+
+def test_a_model_that_cant_be_had_is_named_without_onnx_runtime(tmp_path):
+    """The checks behind that message, without ONNX Runtime, so they run on every huggingface_hub this project
+    allows (before 0.24, its errors are in huggingface_hub.utils). A subprocess: HF_HUB_OFFLINE is read on import."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("JEVSTILLER_", "TYPESAFE_", "HF_"))}
+    env.update(HF_HUB_OFFLINE="1", HF_HOME=str(tmp_path / "models"))
+    code = ("from jevstiller.encoders._hub import ModelNotAvailable, hub_file, require_cached\n"
+            "for check in (lambda: hub_file('Xenova/bge-small-en-v1.5', 'onnx/model.onnx'),\n"
+            "              lambda: require_cached('google/siglip-so400m-patch14-384')):\n"
+            "    try:\n"
+            "        check()\n"
+            "    except ModelNotAvailable as e:\n"
+            "        print(e.repo, e.backend, e.offline, e, sep='|')\n")
+    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    lines = [line.split("|") for line in r.stdout.splitlines()]
+    assert [line[:3] for line in lines] == [["Xenova/bge-small-en-v1.5", "onnx", "True"],
+                                            ["google/siglip-so400m-patch14-384", "torch", "True"]], r.stdout
+    assert all("isn't in the local model cache" in line[3] and "HF_HUB_OFFLINE is set" in line[3] for line in lines)
