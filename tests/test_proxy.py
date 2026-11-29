@@ -3,6 +3,7 @@ import asyncio
 import contextlib
 import json
 import socket
+import sys
 import threading
 import time
 
@@ -17,11 +18,22 @@ from starlette.routing import Route
 from jevstiller import Admission, Config, HashEncoder, SyntheticTeacher, SyntheticWorld, Task, TaskManager
 from jevstiller.server import KeyRegistry, ProxySettings, create_app
 
+if sys.version_info >= (3, 14):                     # where typesafe-sdk and the proxy find it
+    from compression import zstd
+else:
+    from backports import zstd
+
 ts = pytest.importorskip("typesafe_sdk")
 
 LABELS = ["billing", "technical", "cancellation", "sales", "other"]
 QUESTION = {"type": "choice", "instructions": "Which team handles this?", "criteria": {c: "" for c in LABELS}}
 GOOD, OTHER = "tsk_good", "tsk_other"
+
+
+async def sent(request: Request) -> bytes:
+    """The request's body as Jev reads it: typesafe-sdk 0.7.5 and later compress bodies of 1 KiB or more."""
+    body = await request.body()
+    return zstd.decompress(body) if request.headers.get("content-encoding", "").strip().lower() == "zstd" else body
 
 
 class FakeJev:
@@ -42,7 +54,7 @@ class FakeJev:
         if self.rate_limit_next:
             self.rate_limit_next -= 1
             return JSONResponse({"detail": "rate limited"}, 429, headers={"retry-after": "30"})
-        body = await request.json()
+        body = json.loads(await sent(request))
         if "questions" not in body or not body["questions"]:
             return JSONResponse({"detail": [{"loc": ["body", "questions"], "msg": "Field required",
                                              "type": "missing"}]}, 422)

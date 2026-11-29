@@ -44,6 +44,8 @@ dependencies = [
     "typesafe-sdk>=0.7.1",
     "certifi>=2026.10.19",
     "truststore>=0.10.5; sys_platform != 'emscripten'",
+    # request bodies as typesafe-sdk 0.7.5+ sends them (Content-Encoding: zstd); in the standard library from 3.14
+    "backports-zstd>=1.0.0; python_version < '3.14'",
 ]
 
 [project.optional-dependencies]

@@ -8,7 +8,7 @@ Two questions have very different answers.
 
 Everything Jev accepts, the proxy accepts. A request it does not answer itself goes to Jev unchanged, with the caller's key, and Jev's response comes back unchanged: other question types, unknown fields, other paths, every status code. The proxy never fails a request that Jev would have answered ([compatibility](compatibility.md)).
 
-- **Tested:** the Python SDK (`typesafe-sdk` 0.7.1), sync and async, in CI over real HTTP.
+- **Tested:** the Python SDK, sync and async, in CI over real HTTP: the newest `typesafe-sdk` (0.7.6 on 2026-11-29) and 0.7.1, the oldest allowed. That includes the zstd-compressed bodies it sends from 0.7.5.
 - **Not tested:** the JavaScript SDK. It speaks the same wire format, so it should work, but nothing checks it.
 
 ## Answering locally: choice and yes/no questions, fixed questions, short text
