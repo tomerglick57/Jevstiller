@@ -43,14 +43,18 @@ def _badge(text: str, kind: str) -> str:
 
 def _question(info) -> str:
     """What kind of question a task is: its number of classes, or yes/no with the cut-offs agreement is defined by."""
+    about = " · about images" if getattr(info, "modality", "text") == "image" else ""
     if getattr(info, "kind", "choice") != "noul":
-        return f"{len(info.classes)} classes"
+        return f"{len(info.classes)} classes{about}"
     c = info.cutoffs or []
-    return "yes/no · " + (f"cut-off {c[0]:.2f}" if len(c) == 1 else f"unsure {c[0]:.2f}–{c[1]:.2f}" if c else "")
+    band = f"cut-off {c[0]:.2f}" if len(c) == 1 else f"unsure {c[0]:.2f}–{c[1]:.2f}" if c else ""
+    return f"yes/no · {band}{about}"
 
 
-def _state(info, st) -> str:
+def _state(info, st, unavailable: str | None = None) -> str:
     """What the task is doing, as a badge."""
+    if unavailable is not None:                     # it can't load here (images off): it stays unloaded
+        return f'<span class="b grey" title="{_e(unavailable)}">images off</span>'
     if st is None:
         return _badge("not loaded", "grey")
     if info.mode == "teacher_only":
@@ -107,7 +111,7 @@ def render(manager, proxy_stats: dict | None, version: str, now: float | None = 
             f"<br><span class=dim>{_e(info.tenant)}</span></td>"
             f"<td>{_e(_short(info.instructions))}<br><span class=dim>{_question(info)}"
             f"{' · ' + _e(info.model) if info.model else ''}</span></td>"
-            f"<td>{_state(info, st)}{_progress(st)}</td>"
+            f"<td>{_state(info, st, manager._unavailable(info))}{_progress(st)}</td>"
             f"<td class=n>{f'{st.student_share:.1%}' if st is not None and st.requests else '–'}</td>"
             f"<td>{_agreement(st)}</td>"
             f"<td class=n>{f'{st.requests:,}' if st is not None else '–'}</td>"

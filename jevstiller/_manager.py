@@ -43,6 +43,9 @@ from .encoders import Encoder
 from .teachers import Teacher, TeacherOutput
 
 log = logging.getLogger("jevstiller")
+IMAGES_OFF = ("this task is about images, and images are off on this server: it is kept, unloaded, and its requests "
+              "go to Jev. Restart with images on ([encoder] images, --images, JEVSTILLER_IMAGES) to use it, or "
+              "delete it")
 
 
 def _glibc():
@@ -434,6 +437,13 @@ class TaskManager:
         with self._lock:
             return list(self._engines)
 
+    def _unavailable(self, info: TaskInfo) -> str | None:
+        """Why this manager can't load a task (None: it can). A task about images needs an image encoder: after a
+        restart with images off, it is kept on disk, unloaded, and its requests are forwarded."""
+        if info.modality == "image" and self.image_encoder is None:
+            return IMAGES_OFF
+        return None
+
     # ---- serving ----------------------------------------------------------------
     def classify(self, tenant: str, instructions: Any, classes: Mapping[str, Any] | Sequence[str] | None,
                  states: Sequence[State], *, teacher: Teacher | None = None, errors: str = "raise",
@@ -647,8 +657,8 @@ class TaskManager:
             if isinstance(ex, TrainScheduler):              # jobs carry the task's tenant and priority
                 ex = ex.for_task(key, info.tenant)
             cfg = dataclasses.replace(self.cfg, mode=info.mode or self.cfg.mode)
-            if info.modality == "image" and self.image_encoder is None:
-                raise ValueError(f"task {key} is about images, and this manager has no image encoder")
+            if (why := self._unavailable(info)) is not None:
+                raise ValueError(f"task {key}: {why}")
             encoder = self.image_encoder if info.modality == "image" else self.encoder
             e = Jevstiller(info.task(), self.teacher, self.root, encoder=encoder, config=cfg,
                            train_executor=ex, hash_key=self.hash_key)

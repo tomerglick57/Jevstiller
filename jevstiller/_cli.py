@@ -68,6 +68,7 @@ def _serve(a: argparse.Namespace) -> None:
     from ._settings import redact_url
     from ._task import Config
     from .encoders import BatchingEncoder, load_encoder, load_image_encoder
+    from .encoders._hub import ModelNotAvailable
 
     s = _settings(a)
     os.umask(0o077)                                     # task data is traffic: owner-only files and dirs
@@ -96,6 +97,8 @@ def _serve(a: argparse.Namespace) -> None:
         encoder = BatchingEncoder(load_encoder(s.encoder, backend=s.backend, device=s.device))
     except ImportError as e:                            # a model encoder without its extra: say what to install
         raise SystemExit(f"encoder {s.encoder!r}: {e}") from None
+    except ModelNotAvailable as e:                      # e.g. a Docker image without it baked in
+        raise SystemExit(_unavailable_model(f"encoder {s.encoder!r}", e, f"PRELOAD_ENCODER={s.encoder}")) from None
     encoder.encode(["warm up"])
     image_encoder = None
     if s.images:
@@ -104,6 +107,14 @@ def _serve(a: argparse.Namespace) -> None:
             image_encoder = BatchingEncoder(load_image_encoder(s.images, backend=s.backend, device=s.device),
                                             max_batch=16)
         except ImportError as e:
+            import importlib.util
+            docker = (f" (the Docker image: --build-arg EXTRAS=images --build-arg PRELOAD_IMAGES={s.images})"
+                      if importlib.util.find_spec("PIL") is None else "")     # not for PyTorch: a GPU build
+            raise SystemExit(f"images {s.images!r}: {e}{docker}") from None
+        except ModelNotAvailable as e:
+            raise SystemExit(_unavailable_model(f"images {s.images!r}", e,
+                                                f"EXTRAS=images --build-arg PRELOAD_IMAGES={s.images}")) from None
+        except ValueError as e:                         # e.g. a model with no ONNX export, on a host without CUDA
             raise SystemExit(f"images {s.images!r}: {e}") from None
         log.info("questions about images: learned with %s (experimental, as Jev's images are)", image_encoder.id)
     scheduler = TrainScheduler(workers=s.train_workers)
@@ -173,6 +184,20 @@ def _serve(a: argparse.Namespace) -> None:
                 ssl_certfile=s.ssl_certfile, ssl_keyfile=s.ssl_keyfile, log_config=None, timeout_keep_alive=75,
                 proxy_headers=bool(s.trust_forwarded_for),
                 forwarded_allow_ips=",".join(s.trust_forwarded_for) if s.trust_forwarded_for else None)
+
+
+def _unavailable_model(what: str, e: Exception, build_arg: str) -> str:
+    """The startup error for a model the server is set to use, but can't have (docs/deploy.md, "Models and the
+    network"): not in the local cache, and HF_HUB_OFFLINE set (a Docker image with its models baked in never
+    downloads one) or the Hub out of reach."""
+    if getattr(e, "backend", "onnx") == "torch":     # the build arguments bake in ONNX models, on CPU
+        docker = ("its PyTorch weights aren't what the image's PRELOAD_ build arguments bake in (ONNX models): "
+                  "add them to your build")
+    else:
+        docker = f"build it in with --build-arg {build_arg}"
+    rest = ("elsewhere, download it once with network access, or unset HF_HUB_OFFLINE" if getattr(e, "offline", False)
+            else "elsewhere, let it reach huggingface.co once")
+    return f"{what}: {e}. In the Docker image, {docker}; {rest} (docs/deploy.md, \"Models and the network\")"
 
 
 def _config(a: argparse.Namespace) -> None:

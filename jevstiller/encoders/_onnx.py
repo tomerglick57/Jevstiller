@@ -15,18 +15,19 @@ class OnnxEncoder:
                  device: str = "auto", pooling: str | None = None, max_length: int = 256,
                  batch_size: int | None = None):
         import onnxruntime as ort
-        from huggingface_hub import hf_hub_download
         from tokenizers import Tokenizer
+
+        from ._hub import hub_file
         self.repo, self.file = repo, file
         self.pooling = pooling or default_pooling(repo)
         self.max_length = max_length
-        model_path = Path(hf_hub_download(repo, file))
+        model_path = Path(hub_file(repo, file))
         for extra in ("onnx/model.onnx_data", "onnx/model.onnx.data"):   # large models keep weights beside the graph
             try:
-                hf_hub_download(repo, extra)
+                hub_file(repo, extra)
             except Exception:
                 pass
-        self.tok = Tokenizer.from_file(hf_hub_download(repo, "tokenizer.json"))
+        self.tok = Tokenizer.from_file(hub_file(repo, "tokenizer.json"))
         self.tok.enable_truncation(max_length)
         self.tok.enable_padding()
         avail = ort.get_available_providers()

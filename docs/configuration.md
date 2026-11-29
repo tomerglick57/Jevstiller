@@ -227,10 +227,10 @@ Environment variables use the setting's name in upper case: `JEVSTILLER_PORT`, `
 
 | Key | Default | Flag | Meaning |
 |---|---|---|---|
-| `spec` | `small` | `--encoder` | `small` / `base` / `large` (bge, ONNX or torch), `hash`, `onnx:<repo>`, `torch:<model>`. The Docker image bakes in `small`. |
+| `spec` | `small` | `--encoder` | `small` / `base` / `large` (bge, ONNX or torch), `hash`, `onnx:<repo>`, `torch:<model>`. The Docker image bakes in `small`; another needs `--build-arg PRELOAD_ENCODER` ([deploy](deploy.md)). |
 | `backend` | `auto` | `--backend` | `onnx` / `torch` |
 | `device` | `auto` | `--device` | `cpu` / `cuda` |
-| `images` | none | `--images` | Learn questions about images (Jev 1.14, experimental, as Jev's images are). `auto`: SigLIP so400m on a GPU (PyTorch, ~33 ms an image on an RTX 3090), SigLIP B/16 elsewhere (ONNX, ~130 ms on 4 CPU cores), the way text picks PyTorch on a GPU. Or a name: `siglip-so400m` (the best overall), `siglip-384`, `siglip-large`, `siglip`, `clip`; or `onnx:<repo>`. `backend` and `device` apply to it as to text. Needs `pip install "jevstiller[images]"`, plus `jevstiller[gpu]` for PyTorch. The model downloads on first start (so400m: 3.5 GB; `siglip`'s ONNX: 372 MB). Unset: requests with images are forwarded, as before. Which model does what: [coverage](coverage.md). |
+| `images` | none | `--images` | Learn questions about images (Jev 1.14, experimental, as Jev's images are). `auto`: SigLIP so400m on a GPU (PyTorch, ~33 ms an image on an RTX 3090), SigLIP B/16 elsewhere (ONNX, ~130 ms on 4 CPU cores), the way text picks PyTorch on a GPU. Or a name: `siglip-so400m` (the best overall), `siglip-384`, `siglip-large`, `siglip`, `clip`; or `onnx:<repo>`. `backend` and `device` apply to it as to text. Needs `pip install "jevstiller[images]"`, plus `jevstiller[gpu]` for PyTorch. The model downloads on first start (so400m: 3.5 GB; `siglip`'s ONNX: 372 MB); the Docker image needs it baked in (`--build-arg PRELOAD_IMAGES`, [deploy](deploy.md)). Unset: requests with images are forwarded, as before, and tasks about images are kept, unloaded. Which model does what: [coverage](coverage.md). |
 
 ### [engine] and [tasks]
 

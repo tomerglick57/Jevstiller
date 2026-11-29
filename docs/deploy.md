@@ -19,10 +19,10 @@ curl -s localhost:8080/readyz
 
 About the image:
 - Published for every release for linux/amd64 and linux/arm64: `ghcr.io/tomerglick57/jevstiller:<version>` (also `:<major>.<minor>` and `:latest`), with build provenance and an SBOM attached.
-- CPU, ONNX Runtime, bge-small baked in. It runs as uid 10001, with `/data` as the volume, and needs no network except to Jev: `HF_HUB_OFFLINE` is set when the encoder is baked in.
+- CPU, ONNX Runtime, bge-small baked in. It runs as uid 10001, with `/data` as the volume, and needs no network except to Jev: with a model baked in, it never contacts the Hugging Face Hub ([Models and the network](#models-and-the-network)).
 - It works with a read-only root filesystem when `/tmp` is writable, and with all capabilities dropped. `deploy/smoke_test.py` checks this, and more, against any image: `python deploy/smoke_test.py ghcr.io/tomerglick57/jevstiller:0.6.0`. CI runs it on every image build.
 
-To build it yourself: `docker build -t jevstiller .`. Every package in the build is hash-checked: the dependencies from `uv.lock`, and the build tools (the build backend, `build`, `uv`) from `build-requirements.txt`. The project is built without build isolation, so nothing unpinned is fetched. Build arguments: `PRELOAD_ENCODER` (default `small`; `base`, or empty, which downloads on first start), `EXTRAS` (default none; `gpu` adds PyTorch), `PYTHON=3.12`.
+To build it yourself: `docker build -t jevstiller .`. Every package in the build is hash-checked: the dependencies from `uv.lock`, and the build tools (the build backend, `build`, `uv`) from `build-requirements.txt`. The project is built without build isolation, so nothing unpinned is fetched. Build arguments: `PRELOAD_ENCODER` (default `small`; `base`, or empty, which downloads on first start), `PRELOAD_IMAGES` (default none; an image encoder such as `siglip`, with `EXTRAS=images`), `EXTRAS` (default none; `gpu` adds PyTorch, `images` adds Pillow), `PYTHON=3.12`.
 
 **GPU:**
 1. Build on a CUDA base image with `--build-arg EXTRAS=gpu` (adds PyTorch), e.g. start from `nvidia/cuda:13.4.3-cudnn-runtime-ubuntu24.04` and install Python 3.12 (Ubuntu 24.04's `python3`). CUDA images aren't rebuilt for every Ubuntu security update, so run `apt-get update && apt-get -y upgrade` in the build, and rebuild regularly.
@@ -59,6 +59,26 @@ pip install jevstiller              # on a GPU machine: pip install "jevstiller[
 jevstiller serve --config jevstiller.toml
 ```
 
+## Models and the network
+
+The encoders are models from the Hugging Face Hub. Where the server gets them:
+
+- **An image with a model baked in** (the published image, and any build with `PRELOAD_ENCODER`, the default, or `PRELOAD_IMAGES`): `HF_HUB_OFFLINE` is set, so the server never contacts the Hub, and every model it runs with must be baked in.
+  - Another text encoder (`JEVSTILLER_ENCODER=base`) needs `--build-arg PRELOAD_ENCODER=base`.
+  - Images (`JEVSTILLER_IMAGES=siglip`) need `--build-arg EXTRAS=images --build-arg PRELOAD_IMAGES=siglip`, with the same name. `PRELOAD_IMAGES=auto` bakes in what `auto` picks on CPU, `siglip`.
+  - A model that isn't baked in stops the server at start, with a message that names it and the build argument that adds it.
+  - `PRELOAD_IMAGES` needs `PRELOAD_ENCODER`: the build stops without it.
+- **An image with nothing baked in** (`--build-arg PRELOAD_ENCODER=`): the encoder is downloaded at start, into `/models`. That needs `huggingface.co`, and a writable `/models`: with a read-only root filesystem, mount a volume or a tmpfs there.
+- **pip:** models are downloaded on first use into the Hugging Face cache (`~/.cache/huggingface`, or `HF_HOME`). With `HF_HUB_OFFLINE=1`, a model that isn't there stops the server at start, as in the image.
+
+The build arguments bake in the ONNX models the CPU image uses. On a GPU the encoders run on PyTorch, and need their PyTorch weights: add them to your GPU build, or leave `HF_HUB_OFFLINE` unset there.
+
+**On a host that can reach only Jev:**
+1. Use an image with every model it will run with baked in: the published image for text questions, or your own build with `PRELOAD_ENCODER`, and `EXTRAS=images` with `PRELOAD_IMAGES` for images.
+2. Build or pull it where there is network, and bring it in through your registry, or with `docker save` and `docker load`.
+3. Check it there: `python deploy/smoke_test.py <image>` runs it with no network at all, with each model it has, and checks that a model it lacks stops it at start.
+4. Without Docker, copy in a Hugging Face cache that has the models, and set `HF_HOME` to it and `HF_HUB_OFFLINE=1`. To fill one, on a machine with network: `HF_HOME=./models python -c "from jevstiller import load_encoder; load_encoder('small', backend='onnx')"` (for images, also `from jevstiller.encoders import load_image_encoder; load_image_encoder('siglip', device='cpu')`).
+
 ## Configure
 
 Start from `deploy/jevstiller.toml`. Every key is in [configuration.md](configuration.md). The decisions worth making on day one:
@@ -87,7 +107,7 @@ jevstiller serve --images auto              # or [encoder] images = "auto"; JEVS
 `auto` takes the best overall model, SigLIP so400m, on a GPU, and SigLIP B/16 on CPU, where so400m takes ~3.6 s an
 image, more than Jev. Name a model to pin it ([configuration](configuration.md)).
 
-For Docker, build with the image encoder baked in, then turn it on:
+For Docker, build with the image encoder baked in, then turn it on with the same name (one that isn't baked in stops the server at start: [Models and the network](#models-and-the-network)):
 
 ```bash
 docker build -t jevstiller --build-arg EXTRAS=images --build-arg PRELOAD_IMAGES=siglip .
