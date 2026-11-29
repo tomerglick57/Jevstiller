@@ -5,6 +5,9 @@
 #                                                                  # questions about images (experimental); then run
 #                                                                  # with -e JEVSTILLER_IMAGES=siglip
 #   docker run -p 8080:8080 -v jevstiller-data:/data jevstiller
+# An image with a model baked in never contacts the model hub: every model it is run with must be baked in, and one
+# that isn't stops the server at start, naming the build argument that adds it (docs/deploy.md, "Models and the
+# network").
 # GPU: see docs/deploy.md (EXTRAS=gpu on a CUDA base image).
 ARG PYTHON=3.12
 
@@ -26,6 +29,10 @@ RUN uv export --locked --no-emit-project $(for e in $(echo "$EXTRAS" | tr ',' ' 
 FROM python:${PYTHON}-slim
 ARG PRELOAD_ENCODER=small
 ARG PRELOAD_IMAGES=
+# An image encoder baked in makes the image offline, so the text encoder it always needs must be baked in too.
+RUN if [ -n "$PRELOAD_IMAGES" ] && [ -z "$PRELOAD_ENCODER" ]; then \
+      echo "PRELOAD_IMAGES needs PRELOAD_ENCODER: an image with a model baked in runs offline, so its text encoder" \
+           "must be baked in too" >&2; exit 1; fi
 RUN useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin jevstiller \
  && mkdir -p /data /models && chown jevstiller:jevstiller /data && chmod 700 /data
 COPY --from=build /wheels /wheels
@@ -47,8 +54,8 @@ RUN if [ -n "$PRELOAD_ENCODER" ]; then \
 RUN if [ -n "$PRELOAD_IMAGES" ]; then \
       python -c "from jevstiller.encoders import load_image_encoder; load_image_encoder('${PRELOAD_IMAGES}', device='cpu')" \
       && chmod -R a+rX /models; fi
-# With a baked-in encoder, never contact the model hub at runtime (empty, i.e. off, when nothing was preloaded:
-# then the default encoder downloads on first start).
+# With a model baked in, never contact the model hub at runtime (PRELOAD_IMAGES comes with PRELOAD_ENCODER, above).
+# Empty, i.e. off, when nothing was preloaded: then the encoder downloads on first start, into /models.
 ENV JEVSTILLER_ENCODER=${PRELOAD_ENCODER:-small} \
     HF_HUB_OFFLINE=${PRELOAD_ENCODER:+1}
 USER jevstiller

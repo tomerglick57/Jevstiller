@@ -2,9 +2,12 @@
 import base64
 import contextlib
 import json
+import os
 import socket
 import sqlite3
 import struct
+import subprocess
+import sys
 import threading
 import time
 import zlib
@@ -15,7 +18,7 @@ import pytest
 from test_audit_fixes import Upstream, _body
 from test_image_tasks import HEADER as IMAGES
 from test_image_tasks import QUESTION as IMAGE_Q
-from test_image_tasks import ColourEncoder, png, request_body
+from test_image_tasks import ColourEncoder, ColourJev, png, request_body
 from test_images import ImageJev
 from test_proxy import GOOD, serve
 
@@ -356,3 +359,90 @@ def test_a_task_learns_again_after_an_encoder_change(tmp_path, teacher, world):
     prod = m.engine(key)._prod
     assert prod is not None and prod.meta["encoder"] == HashEncoder(dim=256).id
     m.close()
+
+
+# ---- open items of run 5, fixed after 0.6.0 ----------------------------------------------------------------------
+
+TOKEN = "admin-token-0123456789"
+
+
+def _image_and_text_tasks(tmp_path) -> tuple[str, str]:
+    """(image task key, text task key), each with a few of Jev's answers, made by a server with images on."""
+    jev = ColourJev()
+    with serve(jev.app()) as upstream:
+        m = TaskManager(tmp_path, None, HashEncoder(dim=64), Config(training="manual"),
+                        admission=Admission(min_requests=1), janitor_interval_s=3600, image_encoder=ColourEncoder())
+        keys = KeyRegistry(b"salt", 3600)
+        keys.accept(keys.hash(GOOD))                     # a key Jev has accepted: its image requests are read
+        with serve(create_app(m, ProxySettings(upstream=upstream), keys)) as proxy:
+            for i in range(5):
+                ct, body = request_body(png("red", seed=i))
+                r = httpx.post(f"{proxy}/v1/systemone", content=body, timeout=30,
+                               headers={"authorization": f"Bearer {GOOD}", "content-type": ct, **IMAGES})
+                assert r.status_code == 200, r.text
+                text = {"state": f"tile {i}", "model": "jev-latest", "questions": {"label": IMAGE_Q}}
+                r = httpx.post(f"{proxy}/v1/systemone", json=text, headers={"authorization": f"Bearer {GOOD}"},
+                               timeout=30)
+                assert r.status_code == 200, r.text
+        by = {i.modality: i.key for i in m.tasks()}
+        m.close()
+    return by["image"], by["text"]
+
+
+def test_an_image_task_is_managed_after_a_restart_without_images(tmp_path):
+    """Open item: after a restart without images (or without jevstiller[images]), the admin calls that load a task
+    answered 500 for an image task. Now the list says why it can't load, the calls that need it get a 409 saying
+    why, and the rest (settings, delete, the status page) work; text tasks are unaffected."""
+    image, text = _image_and_text_tasks(tmp_path)
+    m = TaskManager(tmp_path, None, HashEncoder(dim=64), Config(training="manual"), janitor_interval_s=3600)
+    with serve(create_app(m, ProxySettings(upstream="http://127.0.0.1:9"), admin_token=TOKEN)) as proxy:
+        def admin(method, path, **kw):
+            return httpx.request(method, f"{proxy}/jevstiller/v1{path}", timeout=60,
+                                 headers={"authorization": f"Bearer {TOKEN}"}, **kw)
+
+        listed = {t["key"]: t for t in admin("GET", "/tasks").json()}
+        assert listed[image]["modality"] == "image" and "images are off" in listed[image]["unavailable"]
+        assert listed[text]["modality"] == "text" and listed[text]["unavailable"] is None
+        for method, path, body in [("GET", "", None), ("GET", "/versions", None), ("POST", "/train", None),
+                                   ("POST", "/promote", {"version": "student:v1"}), ("POST", "/rollback", None)]:
+            r = admin(method, f"/tasks/{image}{path}", json=body)
+            assert r.status_code == 409 and "images are off" in r.json()["detail"], (path, r.status_code, r.text)
+        assert admin("GET", f"/tasks/{text}").status_code == 200
+        assert admin("GET", f"/tasks/{text}/versions").status_code == 200
+        assert admin("POST", f"/tasks/{image}/mode", json={"mode": "teacher_only"}).status_code == 200
+        assert admin("POST", f"/tasks/{image}/target", json={"target_agreement": 0.99}).status_code == 200
+        assert next(i for i in m.tasks() if i.key == image).mode == "teacher_only"            # persisted
+        page = httpx.get(f"{proxy}/jevstiller/status", headers={"authorization": f"Bearer {TOKEN}"}, timeout=30)
+        assert page.status_code == 200 and "images off" in page.text
+        assert admin("DELETE", f"/tasks/{image}").status_code == 200
+        assert [t["key"] for t in admin("GET", "/tasks").json()] == [text]
+        assert not (tmp_path / "tasks" / image).exists()
+    m.close()
+
+
+def test_a_manager_without_images_says_why_it_cant_load_an_image_task(tmp_path):
+    image, _ = _image_and_text_tasks(tmp_path)
+    m = TaskManager(tmp_path, None, HashEncoder(dim=64), Config(training="manual"), janitor_interval_s=3600)
+    with pytest.raises(ValueError, match="images are off"):
+        m.engine(image)
+    assert m.loaded() == [] and m.delete(image)                  # the failed load left nothing held
+    m.close()
+
+
+@pytest.mark.parametrize("args,build_arg", [
+    pytest.param(["--encoder", "small"], "--build-arg PRELOAD_ENCODER=small", id="text"),
+    pytest.param(["--encoder", "hash", "--images", "siglip"], "--build-arg EXTRAS=images --build-arg PRELOAD_IMAGES=siglip",
+                 id="images"),
+])
+def test_a_model_that_isnt_baked_in_stops_the_server_saying_which(tmp_path, args, build_arg):
+    """Open item: HF_HUB_OFFLINE in the image follows PRELOAD_ENCODER only, so an image run with images on (or
+    another text encoder) and that model not baked in failed at start with the hub library's "check your
+    connection" traceback. An image with a model baked in stays offline (docs/deploy.md, "Models and the
+    network"): the server now stops saying which model is missing and the build argument that bakes it in."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("JEVSTILLER_", "TYPESAFE_", "HF_"))}
+    env.update(HF_HUB_OFFLINE="1", HF_HOME=str(tmp_path / "models"), JEVSTILLER_DATA_DIR=str(tmp_path / "data"))
+    r = subprocess.run([sys.executable, "-c", "from jevstiller._cli import main; main()", "serve", "--port", "0", *args],
+                       env=env, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 1, r.stderr
+    assert "isn't in the local model cache" in r.stderr and "HF_HUB_OFFLINE is set" in r.stderr, r.stderr
+    assert build_arg in r.stderr and "Traceback" not in r.stderr, r.stderr

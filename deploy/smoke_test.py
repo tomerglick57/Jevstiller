@@ -7,10 +7,17 @@ Runs the image on a private Docker network next to a mock Jev (this script, run 
 - the task is admitted and recorded (admin API), and /metrics needs the admin token;
 - neither CA bundle in the image (certifi's, the system's) trusts a root whose intermediates' keys are public, and
   the image has no pip;
-- with no network at all, the baked-in encoder still loads (the image needs no network except to Jev);
+- the models: with any baked in, the image is offline (it needs no network except to Jev), so with no network at all
+  it gets ready with each model it has, and a model it doesn't have (another text encoder, an image encoder, images
+  without Pillow) stops it at start with a message naming the build argument, not a traceback. With none baked in,
+  it downloads its encoder at start (needs huggingface.co);
 - `docker stop` shuts it down cleanly, and the log has no traceback.
 
-Standard library only; needs the docker CLI. CI runs it on every image build (.github/workflows/docker.yml).
+It reads what the image has baked in from the image itself, so it checks any build of the Dockerfile:
+`--build-arg EXTRAS=images --build-arg PRELOAD_IMAGES=siglip`, `PRELOAD_ENCODER=base` or none.
+
+Standard library only; needs the docker CLI (and no shared filesystem with the daemon). CI runs it on every image build
+(.github/workflows/docker.yml).
 """
 from __future__ import annotations
 
@@ -76,6 +83,23 @@ def http(method: str, url: str, body: dict | None = None, headers: dict | None =
         return e.code, dict(e.headers), e.read()
 
 
+# What the image has baked in, read from the image: its hub mode, and which of jevstiller's models are in its cache.
+BAKED = """
+import importlib.util, json, os
+from huggingface_hub import try_to_load_from_cache
+from jevstiller.encoders import IMAGE_MODELS, TIERS
+has = lambda repo, file: isinstance(try_to_load_from_cache(repo, file), str)
+print(json.dumps({"offline": os.environ.get("HF_HUB_OFFLINE", "").upper() in ("1", "ON", "YES", "TRUE"),
+                  "text": [t for t, (_, repo) in TIERS.items() if has(repo, "onnx/model.onnx")],
+                  "images": [n for n, m in IMAGE_MODELS.items() if m["onnx"] and has(*m["onnx"])],
+                  "pillow": importlib.util.find_spec("PIL") is not None}))
+"""
+
+
+def baked(image: str) -> dict:
+    return json.loads(docker("run", "--rm", "--network", "none", "--entrypoint", "python", image, "-c", BAKED))
+
+
 def wait_ready(url: str, container: str, seconds: float = 180) -> dict:
     deadline = time.time() + seconds
     while time.time() < deadline:
@@ -102,24 +126,66 @@ HARDENED = ["--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-o
 
 def main(image: str) -> None:
     name = f"jevstiller-smoke-{os.getpid()}"
-    net, mock, offline = f"{name}-net", f"{name}-jev", f"{name}-offline"
+    net, mock, label = f"{name}-net", f"{name}-jev", f"jevstiller-smoke={os.getpid()}"
+    has = baked(image)
+    print(f"the image: {'offline' if has['offline'] else 'online'}; text encoders baked in: {has['text'] or 'none'}; "
+          f"image encoders: {has['images'] or 'none'}; Pillow: {'yes' if has['pillow'] else 'no'}")
+    # with nothing baked in, the encoder is downloaded at start: into /models, read-only with the root filesystem
+    models = [] if has["offline"] else ["--tmpfs", "/models:mode=1777"]
     docker("network", "create", net)
     try:
-        docker("run", "-d", "--name", mock, "--network", net, "--entrypoint", "python",
-               "-v", f"{os.path.abspath(__file__)}:/smoke_test.py:ro", image, "/smoke_test.py", "--mock-jev", "8000")
-        docker("run", "-d", "--name", name, "--network", net, "-p", "127.0.0.1::8080", *HARDENED,
-               "-e", f"JEVSTILLER_UPSTREAM=http://{mock}:8000", "-e", f"JEVSTILLER_ADMIN_TOKEN={ADMIN}",
+        with open(__file__) as f:                           # as source: the daemon may not see this file's directory
+            docker("run", "-d", "--name", mock, "--label", label, "--network", net, "--entrypoint", "python",
+                   image, "-c", f.read(), "--mock-jev", "8000")
+        docker("run", "-d", "--name", name, "--label", label, "--network", net, "-p", "127.0.0.1::8080", *HARDENED,
+               *models, "-e", f"JEVSTILLER_UPSTREAM=http://{mock}:8000", "-e", f"JEVSTILLER_ADMIN_TOKEN={ADMIN}",
                "-e", "JEVSTILLER_ADMIT_AFTER=1", image)
         base = "http://" + docker("port", name, "8080/tcp").splitlines()[0].replace("0.0.0.0", "127.0.0.1")
-        run_checks(image, name, base, offline)
+        run_checks(image, name, base, label, has)
     finally:
-        for c in (name, mock, offline):
+        for c in docker("ps", "-aq", "--filter", f"label={label}", check=False).split():
             docker("rm", "-f", c, check=False)
         docker("network", "rm", net, check=False)
     print("smoke test passed")
 
 
-def run_checks(image: str, name: str, base: str, offline: str) -> None:
+def ready_without_network(image: str, label: str, env: dict[str, str]) -> str:
+    """/readyz of the image run with no network at all, with `env`; the log if it never answers."""
+    c = docker("run", "-d", "--label", label, "--network", "none", *HARDENED,
+               *[a for k, v in env.items() for a in ("-e", f"{k}={v}")], image)
+    probe = ("import json, time, urllib.request\n"
+             "for _ in range(180):\n"
+             "    try:\n"
+             "        r = json.load(urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=2))\n"
+             "        print(json.dumps(r)); break\n"
+             "    except Exception:\n"
+             "        time.sleep(1)\n")
+    out = docker("exec", c, "python", "-c", probe, check=False)
+    return out or docker("logs", c, check=False) or "no answer"
+
+
+def stops_at_start(image: str, label: str, env: dict[str, str]) -> tuple[int | None, str]:
+    """(exit code, log) of the image run with no network and `env`, expected to stop at start (None: still up)."""
+    c = docker("run", "-d", "--label", label, "--network", "none", *HARDENED,
+               *[a for k, v in env.items() for a in ("-e", f"{k}={v}")], image)
+    for _ in range(120):
+        if docker("inspect", "-f", "{{.State.Running}}", c) != "true":
+            break
+        time.sleep(1)
+    else:
+        return None, docker("logs", c, check=False)
+    logs = subprocess.run(["docker", "logs", c], capture_output=True, text=True)
+    return int(docker("inspect", "-f", "{{.State.ExitCode}}", c)), logs.stdout + logs.stderr
+
+
+def check_stops(image: str, label: str, env: dict[str, str], must_say: list[str], what: str) -> None:
+    code, log = stops_at_start(image, label, env)
+    said = all(m in log for m in must_say) and "Traceback" not in log
+    check(code == 1 and said, f"{what}: stops at start saying so" + ("" if code == 1 and said else
+                                                                    f" (exit {code}):\n{log[-1500:]}"))
+
+
+def run_checks(image: str, name: str, base: str, label: str, has: dict) -> None:
     ready = wait_ready(f"{base}/readyz", name)
     check(ready.get("ready") is True and all(ready["checks"].values()), f"/readyz: {ready['checks']}")
     check(http("GET", f"{base}/healthz")[0] == 200, "/healthz")
@@ -152,22 +218,35 @@ def run_checks(image: str, name: str, base: str, offline: str) -> None:
     status, _, body = http("GET", f"{base}/metrics", headers=auth)
     check(status == 200 and b"jevstiller_requests_total" in body, "/metrics with the admin token")
 
-    # no network at all: the baked-in encoder must still load
-    docker("run", "-d", "--name", offline, "--network", "none", *HARDENED, image)
-    probe = ("import json, time, urllib.request\n"
-             "for _ in range(180):\n"
-             "    try:\n"
-             "        r = json.load(urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=2))\n"
-             "        print(json.dumps(r)); break\n"
-             "    except Exception:\n"
-             "        time.sleep(1)\n")
-    out = docker("exec", offline, "python", "-c", probe, check=False)
-    check('"ready": true' in out, f"ready with no network (encoder baked in): {out or 'no answer'}")
+    check_models(image, label, has)
 
     docker("stop", "-t", "30", name)
     check(docker("inspect", "-f", "{{.State.ExitCode}}", name) == "0", "docker stop: clean exit")
     logs = subprocess.run(["docker", "logs", name], capture_output=True, text=True)
     check("Traceback" not in logs.stdout + logs.stderr, "no traceback in the log")
+
+
+def check_models(image: str, label: str, has: dict) -> None:
+    """The image's models and the network (docs/deploy.md, "Models and the network")."""
+    from_cache = "isn't in the local model cache"
+    if not has["offline"]:                                  # nothing baked in: it downloaded its encoder at start
+        check(not has["text"] and not has["images"], "online only with nothing baked in")
+        print("skip  the checks without network: nothing is baked in")
+        return
+    out = ready_without_network(image, label, {})               # its own encoder (JEVSTILLER_ENCODER), baked in
+    check('"ready": true' in out, f"ready with no network (encoder baked in): {out}")
+    for model in has["images"] if has["pillow"] else []:
+        out = ready_without_network(image, label, {"JEVSTILLER_IMAGES": model})
+        check('"ready": true' in out, f"ready with no network, images on ({model}, baked in): {out}")
+    if (tier := next((t for t in ("base", "large", "small") if t not in has["text"]), None)) is not None:
+        check_stops(image, label, {"JEVSTILLER_ENCODER": tier}, [from_cache, f"--build-arg PRELOAD_ENCODER={tier}"],
+                    f"a text encoder not baked in ({tier})")
+    if not has["pillow"]:
+        check_stops(image, label, {"JEVSTILLER_IMAGES": "siglip"}, ["jevstiller[images]", "--build-arg EXTRAS=images"],
+                    "images on, without Pillow in the image")
+    elif (other := next((m for m in ("siglip", "siglip-384", "clip") if m not in has["images"]), None)) is not None:
+        check_stops(image, label, {"JEVSTILLER_IMAGES": other}, [from_cache, f"--build-arg PRELOAD_IMAGES={other}"],
+                    f"an image encoder not baked in ({other})")
 
 
 if __name__ == "__main__":

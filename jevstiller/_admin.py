@@ -17,6 +17,10 @@ call needs `Authorization: Bearer <admin token>`.
 
     GET    /jevstiller/status                        a read-only HTML page (browsers: log in with any user name
                                                      and the admin token as the password)
+
+A task this server can't load (one about images, after a restart with images off) is listed with the reason in
+`unavailable`; status, versions, train, promote and rollback answer 409 with it. Its settings can still be changed,
+and it can be deleted.
 """
 from __future__ import annotations
 
@@ -91,6 +95,13 @@ class Admin:
         key = request.path_params.get("key", "")
         return key if _KEY.match(key) and key in {i.key for i in self.manager.tasks()} else None
 
+    def _unloadable(self, key: str) -> Response | None:
+        """A 409 saying why, for a task this server can't load (one about images, with images off); else None.
+        Calls that only change its settings, or delete it, don't load it and still work."""
+        info = next((i for i in self.manager.tasks() if i.key == key), None)
+        why = self.manager._unavailable(info) if info is not None else None
+        return _err(409, why) if why is not None else None
+
     async def _with_engine(self, key: str, fn: Callable[[Any], Any]) -> Any:
         """`fn(engine)` in a worker thread with the task's engine held open throughout (an unload or delete
         closing it under a running call crashed the process: security audit run 2). None if the task is gone."""
@@ -116,7 +127,8 @@ class Admin:
         loaded = set(self.manager.loaded())
         tenant = request.query_params.get("tenant")
         return _ok([{"key": i.key, "tenant": i.tenant, "model": i.model, "classes": len(i.classes),
-                     "kind": i.kind, "cutoffs": i.cutoffs,
+                     "kind": i.kind, "modality": i.modality, "unavailable": self.manager._unavailable(i),
+                     "cutoffs": i.cutoffs,
                      "target_agreement": i.target_agreement, "confidence_floor": i.confidence_floor, "mode": i.mode,
                      "created": i.created, "last_seen": i.last_seen, "loaded": i.key in loaded}
                     for i in self.manager.tasks(tenant)])
@@ -126,6 +138,8 @@ class Admin:
             return denied
         if (key := self._key(request)) is None:
             return _err(404, "unknown task")
+        if (off := self._unloadable(key)) is not None:
+            return off
         st = await self._with_engine(key, lambda e: e.status())
         info = next((i for i in self.manager.tasks() if i.key == key), None)
         if st is None or info is None:
@@ -137,6 +151,8 @@ class Admin:
             return denied
         if (key := self._key(request)) is None:
             return _err(404, "unknown task")
+        if (off := self._unloadable(key)) is not None:
+            return off
         versions = await self._with_engine(key, lambda e: e.versions())
         return _ok(versions) if versions is not None else _err(404, "unknown task")
 
@@ -207,6 +223,8 @@ class Admin:
             return denied
         if (key := self._key(request)) is None:
             return _err(404, "unknown task")
+        if (off := self._unloadable(key)) is not None:
+            return off
         try:
             report = await self._with_engine(key, lambda e: e.train_now())
         except Exception as e:
@@ -218,6 +236,8 @@ class Admin:
             return denied
         if (key := self._key(request)) is None:
             return _err(404, "unknown task")
+        if (off := self._unloadable(key)) is not None:
+            return off
         version = (await self._body(request)).get("version")
         try:
             if await self._with_engine(key, lambda e: e.promote(str(version)) or True) is None:
@@ -231,6 +251,8 @@ class Admin:
             return denied
         if (key := self._key(request)) is None:
             return _err(404, "unknown task")
+        if (off := self._unloadable(key)) is not None:
+            return off
         target = await self._with_engine(key, lambda e: (e.rollback(),))
         if target is None:
             return _err(404, "unknown task")

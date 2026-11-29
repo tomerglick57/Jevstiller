@@ -33,7 +33,20 @@ env:
 
 jobs:
   smoke-test:
+    name: smoke-test (${{ matrix.image }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: default                  # what is published
+            build-args: ""
+            cache: buildkit                 # the gha cache's default scope, which publish reads
+          - image: images                   # questions about images, their encoder baked in (docs/deploy.md)
+            build-args: |
+              EXTRAS=images
+              PRELOAD_IMAGES=siglip
+            cache: images
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
@@ -45,9 +58,10 @@ jobs:
         with:
           context: .
           load: true
+          build-args: ${{ matrix.build-args }}
           tags: jevstiller:smoke
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.cache }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.cache }}
       - run: python3 deploy/smoke_test.py jevstiller:smoke
 
   publish:

@@ -31,6 +31,8 @@ class TorchEncoder:
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device = device
+        from ._hub import require_cached
+        require_cached(model_name)
         self.tok = AutoTokenizer.from_pretrained(model_name)
         self.model = AutoModel.from_pretrained(model_name).to(device).eval()
         self.dim = int(self.model.config.hidden_size)

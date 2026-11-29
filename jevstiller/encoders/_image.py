@@ -122,9 +122,9 @@ class _Preprocess:
         return (x - self.mean) / self.std
 
 
-def _preprocessor(repo: str) -> _Preprocess:
-    from huggingface_hub import hf_hub_download
-    return _Preprocess(json.loads(Path(hf_hub_download(repo, "preprocessor_config.json")).read_text()))
+def _preprocessor(repo: str, backend: str = "onnx") -> _Preprocess:
+    from ._hub import hub_file
+    return _Preprocess(json.loads(Path(hub_file(repo, "preprocessor_config.json", backend)).read_text()))
 
 
 def _no_text(items: Sequence) -> list:
@@ -143,12 +143,13 @@ class OnnxImageEncoder:
     def __init__(self, repo: str = "Xenova/siglip-base-patch16-224", file: str = "onnx/vision_model.onnx",
                  device: str = "auto", batch_size: int = 16, threads: int = 0):
         import onnxruntime as ort
-        from huggingface_hub import hf_hub_download
+
+        from ._hub import hub_file
         self.repo, self.file, self.batch_size = repo, file, batch_size
-        model_path = Path(hf_hub_download(repo, file))
+        model_path = Path(hub_file(repo, file))
         for extra in (f"{file}_data", f"{file}.data"):  # large models keep their weights beside the graph
             try:
-                hf_hub_download(repo, extra)
+                hub_file(repo, extra)
             except Exception:
                 pass
         self.preprocess = _preprocessor(repo)
@@ -202,7 +203,9 @@ class TorchImageEncoder:
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device, self.batch_size, self.model_name = device, batch_size, model_name
-        self.preprocess = _preprocessor(model_name)
+        from ._hub import require_cached
+        require_cached(model_name)
+        self.preprocess = _preprocessor(model_name, "torch")
         level = hf_logging.get_verbosity()
         hf_logging.set_verbosity_error()      # the checkpoint's unused text tower would be reported, key by key
         try:
