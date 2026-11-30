@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 — 2026-11-30
+
+Requests that `typesafe-sdk` 0.7.5 and later compress (bodies of 1 KiB or more) are now learned: the proxy forwarded them unread, so their tasks never answered locally. Also the two items the fifth security audit left open: tasks about images after a restart without images, and one rule for models and the network in the Docker image.
 
 - **Compressed requests are learned.** `typesafe-sdk` 0.7.5 and later send request bodies of 1 KiB or more with `Content-Encoding: zstd` (always on Python 3.14, and with the SDK's `zstd` extra before). The proxy read every body as JSON, so these requests were forwarded as `not_understood`: Jev answered them, but their tasks never learned and nothing was answered locally. Callers with short requests, an older SDK, or Python 3.13 and earlier without the extra were not affected. This affects every earlier release.
   - The proxy now decodes a zstd body and reads that. Jev still gets the caller's bytes, compressed as they were sent. Image requests (multipart bodies) are read the same way.

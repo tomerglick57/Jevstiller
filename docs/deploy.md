@@ -13,14 +13,14 @@ export TYPESAFE_BASE_URL=http://jevstiller:8080
 ### Docker
 
 ```bash
-docker run -d --name jevstiller -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstiller:0.6.0
+docker run -d --name jevstiller -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstiller:0.6.1
 curl -s localhost:8080/readyz
 ```
 
 About the image:
 - Published for every release for linux/amd64 and linux/arm64: `ghcr.io/tomerglick57/jevstiller:<version>` (also `:<major>.<minor>` and `:latest`), with build provenance and an SBOM attached.
 - CPU, ONNX Runtime, bge-small baked in. It runs as uid 10001, with `/data` as the volume, and needs no network except to Jev: with a model baked in, it never contacts the Hugging Face Hub ([Models and the network](#models-and-the-network)).
-- It works with a read-only root filesystem when `/tmp` is writable, and with all capabilities dropped. `deploy/smoke_test.py` checks this, and more, against any image: `python deploy/smoke_test.py ghcr.io/tomerglick57/jevstiller:0.6.0`. CI runs it on every image build.
+- It works with a read-only root filesystem when `/tmp` is writable, and with all capabilities dropped. `deploy/smoke_test.py` checks this, and more, against any image: `python deploy/smoke_test.py ghcr.io/tomerglick57/jevstiller:0.6.1`. CI runs it on every image build.
 
 To build it yourself: `docker build -t jevstiller .`. Every package in the build is hash-checked: the dependencies from `uv.lock`, and the build tools (the build backend, `build`, `uv`) from `build-requirements.txt`. The project is built without build isolation, so nothing unpinned is fetched. Build arguments: `PRELOAD_ENCODER` (default `small`; `base`, or empty, which downloads on first start), `PRELOAD_IMAGES` (default none; an image encoder such as `siglip`, with `EXTRAS=images`), `EXTRAS` (default none; `gpu` adds PyTorch, `images` adds Pillow), `PYTHON=3.12`.
 

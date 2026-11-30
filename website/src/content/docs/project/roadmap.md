@@ -72,6 +72,13 @@ and its own Jev key.
   served, and slow or header-only uploads can't hold the large-body slots.
 - **Faster under load:** the text encoders batch by length, 1.9–3× the texts a second at 64–256 concurrent callers.
 
+**0.6.1:**
+- **Requests from `typesafe-sdk` 0.7.5 and later are learned:** the SDK compresses request bodies of 1 KiB or
+  more, and the proxy forwarded those unread, so their questions were never answered locally.
+- **The fifth security audit's open items:** the admin API answers 409 with the reason, not 500, for a task about
+  images after a restart without images; a Docker image set to use a model it doesn't have stops at start, naming
+  the build argument that bakes it in.
+
 ## Next
 
 - **A tolerance for yes/no answers.** Since 0.5 a `noul` answer is covered for its side of your cut-off. For

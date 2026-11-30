@@ -361,7 +361,7 @@ def test_a_task_learns_again_after_an_encoder_change(tmp_path, teacher, world):
     m.close()
 
 
-# ---- open items of run 5, fixed after 0.6.0 ----------------------------------------------------------------------
+# ---- open items of run 5, fixed in 0.6.1 -------------------------------------------------------------------------
 
 TOKEN = "admin-token-0123456789"
 
