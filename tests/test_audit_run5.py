@@ -441,7 +441,7 @@ def test_a_model_that_isnt_baked_in_stops_the_server_saying_which(tmp_path, args
     network"): the server now stops saying which model is missing and the build argument that bakes it in."""
     try:
         import onnxruntime  # noqa: F401
-    except ImportError as e:     # e.g. onnxruntime 1.16 (the lowest job) where glibc refuses its executable stack
+    except ImportError as e:     # a platform without ONNX Runtime, or a build this glibc won't load (1.16 on 2.41+)
         pytest.skip(f"ONNX Runtime doesn't load here, so the server stops before it looks for the model: {e}")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("JEVSTILLER_", "TYPESAFE_", "HF_"))}
     env.update(HF_HUB_OFFLINE="1", HF_HOME=str(tmp_path / "models"), JEVSTILLER_DATA_DIR=str(tmp_path / "data"))
