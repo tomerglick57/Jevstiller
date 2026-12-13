@@ -79,6 +79,11 @@ and its own Jev key.
   images after a restart without images; a Docker image set to use a model it doesn't have stops at start, naming
   the build argument that bakes it in.
 
+**0.6.2:**
+- **The default encoder starts on current Linux:** Jevstiller requires onnxruntime 1.19 or later. 1.16 can't load
+  where glibc is 2.41 or later, and 1.17 to 1.18 fail next to numpy 2.
+- **Settings refuse `nan` and `inf`,** which got past the range checks of a few settings.
+
 ## Next
 
 - **A tolerance for yes/no answers.** Since 0.5 a `noul` answer is covered for its side of your cut-off. For

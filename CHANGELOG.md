@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.6.2 — 2026-12-13
+
+Installs that held onnxruntime back could fail to start the default encoder: 1.16 doesn't load on current Linux (glibc 2.41 and later), and 1.17 to 1.18.0 don't load next to numpy 2. Jevstiller now requires onnxruntime 1.19 or later; a plain install and the Docker image already had a newer one. Also: settings refuse `nan` and `inf`.
 
 - **onnxruntime 1.19 or later.** onnxruntime 1.16's x86-64 Linux wheels need an executable stack, which glibc 2.41 and later refuse (Debian 13 and the official `python` images built on it, Fedora 42, Ubuntu 25.04 and later, GitHub's `ubuntu-latest`). There `import onnxruntime` failed ("cannot enable executable stack as shared object requires"), so the default encoder couldn't start. 1.17 is the first release without it, but 1.17 to 1.18.0 were built for numpy 1 and still accept numpy 2, which a resolver picks unless something holds numpy back, and then fail at import too ("_ARRAY_API not found"). 1.19 is the first built for numpy 2.
   - A plain install already got a newer onnxruntime (1.23.2 on Python 3.10, the newest on 3.11 and later), and so do `uv.lock` and the image. This affected installs that held onnxruntime back on Python 3.10 to 3.12, and CI's `lowest` job, which installed 1.16.0: no test loads ONNX Runtime for real, so it still passed.
   - 1.17 and later need glibc 2.27 or later, and macOS 11 or later. On older systems (CentOS and RHEL 7, Amazon Linux 2, macOS 10.15) pip fell back to 1.16.3 with numpy 2, a pair that doesn't work either (on Amazon Linux 2, Python crashed loading it). There `pip install jevstiller` now finds no onnxruntime and fails. The Docker image doesn't depend on the host's glibc.
   - The other compiled floors don't need an executable stack: numpy 1.24, tokenizers 0.15, Pillow 10 and backports-zstd 1.0, on x86-64 and ARM64.
-- Settings: `validate()` now refuses `nan`, `inf` and `-inf` in every numeric (float) setting, naming the setting, whether it comes from the config file, the environment or a flag. `nan` passed the `< 0` checks, so `max_encoder_wait_ms`, `admit_window_s`, `max_body_mb` and `upstream_timeout_s` accepted it (security audit run 4 open hardening item).
+- **Settings refuse `nan` and `inf`.** `validate()` now refuses `nan`, `inf` and `-inf` in every numeric (float) setting, naming the setting, whether it comes from the config file, the environment or a flag. `nan` passed the `< 0` checks, so `max_encoder_wait_ms`, `admit_window_s`, `max_body_mb` and `upstream_timeout_s` accepted it (security audit run 4 open hardening item).
 
 ## 0.6.1 — 2026-11-30
 
