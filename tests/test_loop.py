@@ -181,6 +181,24 @@ def test_fits_use_only_the_most_recent_rows(tmp_path, task, world, teacher):
         Config(min_train_samples=1000, max_train_samples=100)
 
 
+def test_audit_calib_fraction_sends_every_audit_to_calibration(tmp_path, task, world, teacher):
+    import pytest
+    js = _promoted(tmp_path, task, world, teacher, audit_calib_fraction=1.0, audit_rate=0.2)
+    for _ in range(5):
+        js.classify_batch([t for t, _ in world.sample(200)])
+    js.store.flush()
+    rows = dict(js.store.db.execute(
+        "SELECT channel, AVG(split='calib') FROM samples WHERE channel IN ('audit', 'bootstrap', 'deferred') "
+        "GROUP BY channel").fetchall())
+    assert rows["audit"] == 1.0 and 0.1 < rows["bootstrap"] < 0.3 and rows.get("deferred", 0.0) == 0.0
+    js.close()
+    with pytest.raises(ValueError, match="audit_calib_fraction"):
+        Config(audit_calib_fraction=1.5)
+    with pytest.raises(ValueError, match="audit_calib_fraction"):
+        Config(audit_calib_fraction=float("nan"))
+    assert Config().audit_calib_fraction is None
+
+
 def _rows(js, task, n, answered):
     from jevstiller._store import Record
     return [Record(text=f"row {i}", task_version=task.version, encoder_id=js.encoder.id, embedding=None,

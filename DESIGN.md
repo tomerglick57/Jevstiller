@@ -473,6 +473,8 @@ A fixed fraction of *all* requests (`audit_rate`, default 2%) is sent to Jev reg
 
 The audit channel is therefore, simultaneously: the unbiased production estimate of `A` (with a confidence interval; scored with what the production student answered when each audit request was served, never re-scored by a student that has since trained on it: audit rows are training data, and re-scoring them overstated agreement, security audit run 3), the source of fresh IID calibration data, the drift monitor's input, and a steady trickle of unbiased training data. Its cost is `audit_rate × teacher cost` — a permanent floor on Jev usage, and the price of the guarantee.
 
+Calibration and training share the audited rows: each goes to the calibration split with probability `audit_calib_fraction` (by default `calib_fraction`, like the other IID rows) and trains otherwise. Audits are drawn independently of the request, so any share is a valid calibration sample. A larger share tightens the bound sooner after promotion, when audits are the only new calibration rows, at the cost of unbiased training rows (docs/benchmarks.md, "Audited rows in calibration").
+
 `audit_rate` is raised automatically (to `audit_rate_shadow`) while a candidate is in shadow — so the candidate is judged on fresh traffic within a few thousand requests instead of starving behind a 2% trickle — and (to `audit_rate_elevated`) while the drift monitor is suspicious. It drops back on promotion.
 
 ### 7.9 Drift monitor

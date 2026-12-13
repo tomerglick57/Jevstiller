@@ -33,6 +33,24 @@ class CacheOnlyTeacher:
                          f"(see experiments/reproduce.sh), or run with --teacher jev and TYPESAFE_API_KEY to record them.")
 
 
+class TextEmbeddings:
+    """Research: the Encoder interface over embeddings computed once for every text in a Jev answer cache, so
+    repeated replays of a task don't encode it again. Row i of <dir>/<task>.X.npy embeds the i-th line's text."""
+
+    def __init__(self, emb_dir: Path, task: str, cache: Path):
+        self.X = np.load(emb_dir / f"{task}.X.npy")
+        texts = [json.loads(line)["key"].split("\t", 1)[1] for line in open(cache)]
+        assert len(texts) == len(self.X), (len(texts), self.X.shape)
+        self.index = {t: i for i, t in enumerate(texts)}
+        self.dim = self.X.shape[1]
+        meta = json.loads((emb_dir / f"{task}.meta.json").read_text())
+        self.id = f"precomputed:{meta['encoder']}"
+        self.device = "precomputed"
+
+    def encode(self, texts):
+        return self.X[[self.index[t] for t in texts]]
+
+
 class OracleTeacher:
     """Returns the dataset's own label with probability `p_true`, the rest spread uniformly. Upper bound, not a product path."""
     name = "oracle"
@@ -111,6 +129,11 @@ def main() -> None:
     ap.add_argument("--max-jev-calls", type=int, default=0,
                     help="cap on Jev calls with --teacher jev (required for image datasets): the run stops before "
                          "exceeding it")
+    ap.add_argument("--embeddings", default=None,
+                    help="research: a directory of precomputed text embeddings of the answer cache (see TextEmbeddings)")
+    ap.add_argument("--audit-calib-fraction", type=float, default=None,
+                    help="Config.audit_calib_fraction: share of audit rows drawn into the calibration split "
+                         "(default: calib_fraction, like the other rows)")
     ap.add_argument("--out", default="experiments/results")
     ap.add_argument("--tag", default="")
     a = ap.parse_args()
@@ -169,6 +192,8 @@ def main() -> None:
     t0 = time.perf_counter()
     if images:
         enc = PrecomputedEncoder(a.dataset.removeprefix("img_"), a.encoder)
+    elif a.embeddings:
+        enc = TextEmbeddings(Path(a.embeddings), a.dataset, root / "experiments" / "cache" / f"{a.dataset}.jsonl")
     else:
         enc = load_encoder(a.encoder, backend=a.backend, device=a.device)
     ev_texts = [t for t, _ in ev]
@@ -200,7 +225,8 @@ def main() -> None:
                  min_calib_samples=a.min_calib, min_new_samples=a.min_new, shadow_min_samples=a.shadow_min,
                  seed=a.seed, label_target=a.label_target, ood_max_ref=a.ood_max_ref,
                  training="inline",                     # replays must not depend on thread timing
-                 **({"rare_classes": a.rare_classes} if a.rare_classes else {}))
+                 **({"rare_classes": a.rare_classes} if a.rare_classes else {}),
+                 **({"audit_calib_fraction": a.audit_calib_fraction} if a.audit_calib_fraction is not None else {}))
     js = Jevstiller(task, teacher, data_dir, encoder=enc, config=cfg)
 
     # --- replay ----------------------------------------------------------------------------------------

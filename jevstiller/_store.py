@@ -193,10 +193,12 @@ class SampleStore:
 
     def __init__(self, path: Path, calib_fraction: float = 0.2, busy_timeout_s: float = 30.0,
                  write_behind: bool = True, max_pending: int = 100_000, max_batch: int = 5_000,
-                 read_only: bool = False, split_seed: str | None = None):
+                 read_only: bool = False, split_seed: str | None = None,
+                 audit_calib_fraction: float | None = None):
         self.path = Path(path)
         self.read_only = read_only
         self.calib_fraction = calib_fraction
+        self.audit_calib_fraction = audit_calib_fraction      # audit rows' share, when set (else calib_fraction)
         # the per-request calibration draw: seeded from `split_seed` (the loop passes its config seed and the task
         # version, so a replay splits the same way on any machine), else from the path
         seed = split_seed if split_seed is not None else str(self.path)
@@ -315,9 +317,12 @@ class SampleStore:
 
     def _write(self, recs: Sequence[Record]) -> None:
         rows = []
+        audit_fraction = self.calib_fraction if self.audit_calib_fraction is None else self.audit_calib_fraction
         for r in recs:
             h = r.text_hash or text_hash(r.text)
-            split = split_for(self._split_rng.random(), self.calib_fraction) if r.channel in IID_CHANNELS else "train"
+            frac = audit_fraction if r.channel == "audit" else self.calib_fraction
+            # one draw per IID row whatever its share, so a different audit share leaves the other rows' splits alone
+            split = split_for(self._split_rng.random(), frac) if r.channel in IID_CHANNELS else "train"
             emb = r.embedding.astype(np.float32).tobytes() if r.embedding is not None else None
             rows.append((r.ts, r.task_version, r.text, h, r.encoder_id, emb,
                          r.served_by, r.routing_reason, r.channel, split, r.latency_ms, r.weight,

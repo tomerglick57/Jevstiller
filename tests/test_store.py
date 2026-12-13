@@ -29,6 +29,36 @@ def test_deferred_never_enters_calib(tmp_path):
     assert X.shape == (c["labelled_calib"], 4) and np.allclose(Y.sum(1), 1) and (y == 0).all() and (w == 1).all()
 
 
+def test_audit_rows_have_their_own_calib_share(tmp_path):
+    """audit_calib_fraction sets the audit rows' share; the other IID rows keep calib_fraction, and deferred rows
+    still never enter calibration."""
+    s = SampleStore(tmp_path / "s.sqlite", calib_fraction=0.2, audit_calib_fraction=1.0, write_behind=False)
+    s.insert([_rec(f"a{i}", "audit") for i in range(500)] + [_rec(f"b{i}", "bootstrap") for i in range(2000)]
+             + [_rec(f"d{i}", "deferred") for i in range(200)])
+    share = dict(s.db.execute("SELECT channel, AVG(split='calib') FROM samples GROUP BY channel").fetchall())
+    assert share["audit"] == 1.0 and 0.17 < share["bootstrap"] < 0.23 and share["deferred"] == 0.0
+    s0 = SampleStore(tmp_path / "s0.sqlite", calib_fraction=0.5, audit_calib_fraction=0.0, write_behind=False)
+    s0.insert([_rec(f"a{i}", "audit") for i in range(300)])
+    assert s0.counts("tv")["labelled_calib"] == 0
+
+
+def test_audit_share_leaves_the_other_rows_split_alone(tmp_path):
+    """One draw per IID row whatever its share: changing the audit share moves only audit rows."""
+    recs = [_rec(f"r{i}", ("audit", "bootstrap", "fallback")[i % 3]) for i in range(900)]
+    splits = {}
+    for frac in (None, 0.5, 1.0):
+        s = SampleStore(tmp_path / f"s{frac}.sqlite", calib_fraction=0.2, audit_calib_fraction=frac,
+                        write_behind=False, split_seed="same")
+        s.insert(recs)
+        splits[frac] = s.db.execute("SELECT channel, split FROM samples ORDER BY id").fetchall()
+    others = {f: [sp for ch, sp in v if ch != "audit"] for f, v in splits.items()}
+    assert others[None] == others[0.5] == others[1.0]
+    audit = {f: [sp for ch, sp in v if ch == "audit"] for f, v in splits.items()}
+    # nested: an audit row in calibration at a smaller share is in it at every larger one
+    assert all(a <= b <= c for a, b, c in zip(*([sp == "calib" for sp in audit[f]] for f in (None, 0.5, 1.0)), strict=True))
+    assert all(sp == "calib" for sp in audit[1.0]) and audit[None] != audit[1.0]
+
+
 def test_weights_round_trip(tmp_path):
     s = SampleStore(tmp_path / "s.sqlite", calib_fraction=0.0)
     s.insert([_rec("a1", "audit", weight=25.0), _rec("d1", "deferred")])

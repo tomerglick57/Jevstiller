@@ -259,7 +259,8 @@ class Jevstiller:
         self.dir = Path(data_dir) / task.name
         self.dir.mkdir(parents=True, exist_ok=True)
         audit_seed, split_seed = self._draw_seeds(task)
-        self.store = SampleStore(self.dir / "samples.sqlite", self.cfg.calib_fraction, split_seed=split_seed)
+        self.store = SampleStore(self.dir / "samples.sqlite", self.cfg.calib_fraction, split_seed=split_seed,
+                                 audit_calib_fraction=self.cfg.audit_calib_fraction)
         self.registry = Registry(self.dir / "versions", keep=self.cfg.keep_versions)
         self.rng = np.random.default_rng(audit_seed)
         self._state = threading.Lock()
