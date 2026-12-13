@@ -6,6 +6,7 @@
   - Public API: `Config` has the new field, after `calib_fraction`.
   - Counting deferred rows in calibration too, weighted by their chance of reaching Jev (issue 61's first proposal), was measured and not adopted: it covered less than today's rule until about 50,000 requests after promotion (`experiments/ipw_calibration.py`).
   - `experiments/run.py --audit-calib-fraction` sets it; `--embeddings DIR` replays from text embeddings computed once by `experiments/embed_cache.py`, with the same results.
+- **Dependabot for the Python packages.** Once a month, after a week's wait, Dependabot proposes updates to `uv.lock` (the packages the Docker image installs) and to the hash-pinned build tools, as it already did for the website and the workflows. The minimum versions in `pyproject.toml` stay as they are. A change to the build tools alone now rebuilds and tests the image in CI too. Security audit run 4 open item; issue 58.
 
 ## 0.6.2 — 2026-12-13
 
