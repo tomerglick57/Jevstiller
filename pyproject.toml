@@ -29,6 +29,8 @@ classifiers = [
 # certifi's bundle, which before 2026.10.19 trusts eMudhra's compromised intermediate CA keys (2026-10-17). The
 # Python API's JevTeacher (typesafe-sdk) uses truststore, which before 0.10.5 could stop checking certificates after
 # concurrent handshakes on macOS and Windows (GHSA-pmqj-r2x2-vx88).
+# onnxruntime 1.19 is the first release that loads on glibc 2.41 and later next to numpy 2: 1.16's x86-64 wheels need
+# an executable stack, which those glibc versions refuse, and 1.17 to 1.18 were built for numpy 1.
 dependencies = [
     "numpy>=1.24",
     "threadpoolctl>=3.1",
@@ -38,7 +40,7 @@ dependencies = [
     "anyio>=4.14.2",
     "httpx>=0.27",
     "tomli>=2; python_version < '3.11'",
-    "onnxruntime>=1.16; platform_machine in 'x86_64 AMD64 aarch64 arm64 ARM64'",
+    "onnxruntime>=1.19; platform_machine in 'x86_64 AMD64 aarch64 arm64 ARM64'",
     "tokenizers>=0.15",
     "huggingface_hub>=0.20",
     "typesafe-sdk>=0.7.1",

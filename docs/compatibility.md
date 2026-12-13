@@ -77,7 +77,7 @@ With the floor set, a local answer stands for "Jev would have given this label w
 | Linux | Tested (CI, and the container image) |
 | macOS | Expected to work; not tested in CI |
 | Windows | Not tested. Run the container, or use WSL. |
-| Install | `pip install jevstiller` includes the proxy, the default encoder (ONNX Runtime, CPU) and the Jev adapter. ONNX Runtime ships for x86-64 and ARM64 on Linux, macOS and Windows; elsewhere (32-bit ARM, Alpine/musl) use the container image, `jevstiller[gpu]` (PyTorch), or `--encoder hash`. On a GPU: `pip install "jevstiller[gpu]"`. |
+| Install | `pip install jevstiller` includes the proxy, the default encoder (ONNX Runtime, CPU) and the Jev adapter. ONNX Runtime ships for x86-64 and ARM64 on Linux, macOS and Windows; elsewhere (32-bit ARM, Alpine/musl) use the container image, `jevstiller[gpu]` (PyTorch), or `--encoder hash`. On Linux, ONNX Runtime needs glibc 2.27 or later: on older systems (CentOS 7, Amazon Linux 2), run the container image. On a GPU: `pip install "jevstiller[gpu]"`. |
 | Container image | `ghcr.io/tomerglick57/jevstiller`, linux/amd64 and linux/arm64, CPU (ONNX Runtime). For a GPU, build on a CUDA base image ([deploy](deploy.md)). |
 | Replicas | One process per data directory, and one replica per deployment. Several processes on one data directory are not supported. |
 
