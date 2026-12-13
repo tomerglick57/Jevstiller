@@ -46,6 +46,7 @@ The price is coverage. On the five benchmark datasets it was 4–12 points at a 
 |---|---|---|
 | `confidence` | `0.95` | 1 − δ for every Clopper–Pearson bound. |
 | `calib_fraction` | `0.20` | Share of IID rows (bootstrap, audit, fallback) drawn into the calibration split, at random per request. |
+| `audit_calib_fraction` | `None` | Share of audit rows drawn into the calibration split; `None` uses `calib_fraction`. After the first promotion, audits are the only new calibration rows: a larger share tightens the bound sooner, and leaves fewer unbiased rows to train on. At `1.0`, replays of the five benchmark tasks gained 2.2 points of coverage on average and made fewer Jev calls on four of them; CLINC150 made about 4% more ([benchmarks](benchmarks.md#audited-rows-in-calibration)). |
 | `fit_headroom` | `0.15` | Policies are fitted at `(1 − headroom) · β`, and the shadow judges them at the full `β`. |
 | `min_calib_samples` | `500` | No policy is fitted on fewer calibration rows. |
 

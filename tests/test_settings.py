@@ -68,6 +68,8 @@ def test_secrets_are_redacted(cfg):
     ("[proxy]\nmax_image_body_mb = inf\n", "max_image_body_mb"),
     ("[proxy]\nmax_image_body_mb = 0\n", "max_image_body_mb"),
     ("[proxy]\nmax_large_bodies = 0\n", "max_large_bodies"),
+    ("[engine]\naudit_calib_fraction = 1.5\n", "audit_calib_fraction must be between 0 and 1"),
+    ("[engine]\naudit_calib_fraction = 'all'\n", "audit_calib_fraction"),
 ])
 def test_invalid_configs_are_rejected(tmp_path, toml, err):
     p = tmp_path / "bad.toml"
@@ -137,10 +139,16 @@ def test_finite_floats_still_load():
     assert (s.max_body_mb, s.upstream_timeout_s, s.admit_window_s) == (8.0, 2.5, 60.0)
 
 
-@pytest.mark.parametrize("name", ("drift_margin", "confidence", "audit_rate", "calib_fraction"))
+@pytest.mark.parametrize("name", ("drift_margin", "confidence", "audit_rate", "calib_fraction", "audit_calib_fraction"))
 @pytest.mark.parametrize("bad", ["nan", "inf", "-inf"])
 def test_non_finite_engine_float_from_file_is_rejected(tmp_path, name, bad):
     p = tmp_path / "j.toml"
     p.write_text(f"[engine]\n{name} = {bad}\n")
     with pytest.raises(ValueError, match=rf"\[engine\]: {name} must be a finite number"):
         load(p, environ={})
+
+
+def test_audit_calib_fraction_loads_from_a_file(tmp_path):
+    p = tmp_path / "j.toml"
+    p.write_text("[engine]\naudit_calib_fraction = 1.0\n")
+    assert load(p, environ={}).engine == {"audit_calib_fraction": 1.0}

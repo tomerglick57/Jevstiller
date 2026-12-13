@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **New setting: `audit_calib_fraction`.** The share of audited requests that goes to calibration rather than training (`Config.audit_calib_fraction`, `[engine] audit_calib_fraction`). By default it follows `calib_fraction` (20%), as before, so nothing changes unless it's set. After a task's first student is promoted, audits are its only new calibration rows. At `1.0`, replays of the five benchmark tasks gained 2.2 ± 0.7 points of held-out coverage on average and made fewer Jev calls on four of them; CLINC150 made about 4% more (docs/benchmarks.md, "Audited rows in calibration"). Agreement stayed within the bound. Values outside 0 to 1 are refused. Issue 61.
+  - Public API: `Config` has the new field, after `calib_fraction`.
+  - Counting deferred rows in calibration too, weighted by their chance of reaching Jev (issue 61's first proposal), was measured and not adopted: it covered less than today's rule until about 50,000 requests after promotion (`experiments/ipw_calibration.py`).
+  - `experiments/run.py --audit-calib-fraction` sets it; `--embeddings DIR` replays from text embeddings computed once by `experiments/embed_cache.py`, with the same results.
+
 ## 0.6.2 — 2026-12-13
 
 Installs that held onnxruntime back could fail to start the default encoder: 1.16 doesn't load on current Linux (glibc 2.41 and later), and 1.17 to 1.18.0 don't load next to numpy 2. Jevstiller now requires onnxruntime 1.19 or later; a plain install and the Docker image already had a newer one. Also: settings refuse `nan` and `inf`.

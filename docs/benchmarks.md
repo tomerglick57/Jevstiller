@@ -85,6 +85,48 @@ Banking77, with the same answers and code (2026-10-17):
 `defer` answers more of a stream this long because it starts sooner; `wait` ends higher. Why `defer` settles lower
 isn't understood yet. `run.py --rare-classes wait`, or `rare_classes = "wait"` in `[engine]`, gives the `wait` row.
 
+### Audited rows in calibration
+
+After a task's first student is promoted, its only new calibration rows are audits, and by default 1 in 5 of them go
+to calibration (`calib_fraction`); the rest train. `audit_calib_fraction` sets that share for audited rows alone.
+Audits are drawn independently of the request, so any share of them is a valid calibration sample. A larger share
+tightens the bound sooner, and leaves fewer unbiased rows to train on.
+
+`experiments/run.py --teacher cached --encoder small --seed N --audit-calib-fraction F`, the settings of
+`experiments/bench.sh` (the first table on this page), at three shares, seeds 0–11 (0–5 for TweetEval sentiment,
+whose stream is 57,899 messages): 162 replays, 2026-12-13. Coverage is the mean at the end on the 2,000 held-out
+rows at the default share; the next two columns are the change from it in points, ± one standard error over the
+seeds; the last is the change in Jev calls over the whole stream.
+
+| Task | Seeds | Coverage at 0.2 (default) | 0.5 | 1.0 | Jev calls, 0.5 / 1.0 |
+|---|---:|---:|---:|---:|---:|
+| Banking77 | 12 | 67.4% | +1.3 ± 1.3 | +1.2 ± 1.2 | −0.7% / −2.4% |
+| CLINC150 | 12 | 70.6% | +0.7 ± 2.0 | −0.4 ± 1.6 | +4.4% / +4.2% |
+| AG News | 12 | 79.5% | +0.0 ± 0.9 | +2.8 ± 1.1 | −1.5% / −5.6% |
+| TweetEval sentiment | 6 | 18.5% | +2.6 ± 2.5 | +2.6 ± 2.4 | −2.9% / −3.6% |
+| TweetEval offensive | 12 | 22.6% | +1.7 ± 1.2 | +4.8 ± 1.3 | −0.8% / −2.9% |
+
+- Over the 54 seed pairs, 0.5 gains 1.1 ± 0.7 points and 1.0 gains 2.2 ± 0.7 (better in 36 pairs, worse in 18).
+- CLINC150 doesn't gain, and makes about 4% more Jev calls: its coverage mid-stream drops from 64% to 58–60%. With
+  151 classes, the audited rows seem to matter more for training.
+- Agreement on the held-out rows ended below 98% in two runs: 97.80% at 0.5 (Banking77) and 97.85% at 1.0
+  (TweetEval sentiment). None at the default share went below 98.00%. On 2,000 rows, a true agreement of exactly
+  98% gives a result this low about 30% of the time, so both are within sampling noise.
+- The seed matters more than the share: at the default share alone, Banking77 ends between 49.6% and 78.8% over the
+  12 seeds. The first table on this page is seed 0.
+
+The default stays at `calib_fraction`, so the first table doesn't change. `--embeddings DIR` replays from text
+embeddings computed once by `experiments/embed_cache.py`, with the same results (seed 0 at the default share reproduces
+the first table).
+
+Counting deferred rows too, each weighed by its chance of reaching Jev (issue 61), was measured first and not
+adopted. `experiments/ipw_calibration.py` holds a production student and a candidate fixed and redraws only the
+calibration rows: 5 model draws × 200 calibration draws per task. With an exact bound per routing stratum, it
+covered 7–13 points less than today's rule 2,000 requests after promotion, 1–2 points less at 10,000, and the same
+at 50,000. Most of a candidate's errors fall where production already answers locally, and only audits label that
+region. Even knowing the deferred rows' error rate exactly would add only 1–4 points over sending every audit to
+calibration.
+
 ### A caller's confidence check (`confidence_floor`, 2026-09-27)
 
 `experiments/confidence_floor.py --dataset <task>` uses the splits and head of the threshold-rule table: 5 splits per task, bge-small, target 98%. A caller checks each answer's `confidence` against a cut-off and treats answers below it as unsure. The routing policy is fitted twice on the same calibration rows:

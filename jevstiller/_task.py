@@ -205,6 +205,9 @@ class Config:
     audit_rate_shadow: float = 0.10     # audit rate while a candidate is in shadow (judge it on fresh traffic quickly)
     audit_rate_elevated: float = 0.10   # audit rate while the drift monitor is suspicious
     calib_fraction: float = 0.20        # share of IID rows drawn into the calibration split (per request)
+    audit_calib_fraction: float | None = None   # ... of audit rows, when set (None: calib_fraction). Audit rows
+                                        # are drawn independently of the request, so any share of them is a valid
+                                        # calibration sample; the rest train
     min_train_samples: int = 1000
     min_samples_per_class: int = 50
     min_calib_samples: int = 500
@@ -260,6 +263,8 @@ class Config:
                               ("teacher_change", TEACHER_CHANGE), ("rare_classes", RARE_CLASSES)):
             if getattr(self, name) not in allowed:
                 raise ValueError(f"{name} must be one of {allowed}, got {getattr(self, name)!r}")
+        if self.audit_calib_fraction is not None and not 0 <= self.audit_calib_fraction <= 1:
+            raise ValueError(f"audit_calib_fraction must be between 0 and 1, or None, got {self.audit_calib_fraction}")
         if not 0 <= self.min_free_disk_mb < float("inf"):
             raise ValueError(f"min_free_disk_mb must be a number >= 0, got {self.min_free_disk_mb}")
         for name in ("keep_versions", "keep_local_rows"):
