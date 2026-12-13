@@ -11,6 +11,7 @@ on:
       - .dockerignore
       - pyproject.toml
       - uv.lock
+      - build-requirements.txt
       - jevstiller/**
       - deploy/smoke_test.py
       - .github/workflows/docker.yml
@@ -20,6 +21,7 @@ on:
       - .dockerignore
       - pyproject.toml
       - uv.lock
+      - build-requirements.txt
       - jevstiller/**
       - deploy/smoke_test.py
       - .github/workflows/docker.yml
