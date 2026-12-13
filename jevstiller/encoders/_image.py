@@ -203,13 +203,14 @@ class TorchImageEncoder:
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device, self.batch_size, self.model_name = device, batch_size, model_name
-        from ._hub import require_cached
+        from ._hub import require_cached, revision
         require_cached(model_name)
         self.preprocess = _preprocessor(model_name, "torch")
         level = hf_logging.get_verbosity()
         hf_logging.set_verbosity_error()      # the checkpoint's unused text tower would be reported, key by key
         try:
-            self.model = SiglipVisionModel.from_pretrained(model_name, use_safetensors=True).to(device).eval()
+            self.model = SiglipVisionModel.from_pretrained(model_name, revision=revision(model_name),
+                                                           use_safetensors=True).to(device).eval()
         finally:
             hf_logging.set_verbosity(level)
         self.dim = int(self.model.config.hidden_size)

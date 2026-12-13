@@ -31,10 +31,11 @@ class TorchEncoder:
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device = device
-        from ._hub import require_cached
+        from ._hub import require_cached, revision
         require_cached(model_name)
-        self.tok = AutoTokenizer.from_pretrained(model_name)
-        self.model = AutoModel.from_pretrained(model_name).to(device).eval()
+        rev = revision(model_name)
+        self.tok = AutoTokenizer.from_pretrained(model_name, revision=rev)
+        self.model = AutoModel.from_pretrained(model_name, revision=rev).to(device).eval()
         self.dim = int(self.model.config.hidden_size)
         n_params = sum(p.numel() for p in self.model.parameters())
         h = hashlib.sha256((self.model.config.to_json_string() + str(n_params)).encode()).hexdigest()[:8]

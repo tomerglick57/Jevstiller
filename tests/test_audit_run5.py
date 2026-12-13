@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import zlib
 
 import httpx
@@ -470,3 +471,116 @@ def test_a_model_that_cant_be_had_is_named_without_onnx_runtime(tmp_path):
     assert [line[:3] for line in lines] == [["Xenova/bge-small-en-v1.5", "onnx", "True"],
                                             ["google/siglip-so400m-patch14-384", "torch", "True"]], r.stdout
     assert all("isn't in the local model cache" in line[3] and "HF_HUB_OFFLINE is set" in line[3] for line in lines)
+
+
+# ---- open item of runs 4 and 5, fixed after 0.6.2: model downloads pinned to a commit ---------------------------
+
+def test_every_shipped_model_is_pinned_to_a_commit():
+    """Each model jevstiller ships, text and image, PyTorch and ONNX, has a pinned commit, and no pin is left over."""
+    from jevstiller.encoders import IMAGE_MODELS, TIERS
+    from jevstiller.encoders._hub import REVISIONS
+    shipped = {repo for pair in TIERS.values() for repo in pair}
+    shipped |= {m["torch"] for m in IMAGE_MODELS.values() if m["torch"]}
+    shipped |= {m["onnx"][0] for m in IMAGE_MODELS.values() if m["onnx"]}
+    assert set(REVISIONS) == shipped
+    assert all(len(sha) == 40 and set(sha) <= set("0123456789abcdef") for sha in REVISIONS.values()), REVISIONS
+
+
+def test_downloads_ask_for_the_pinned_commit(monkeypatch, tmp_path):
+    """hub_file and require_cached ask the Hub (or the cache) for the pinned commit; a repo jevstiller doesn't ship
+    (an onnx:<repo> spec) follows its main branch."""
+    import huggingface_hub
+    from huggingface_hub import constants
+
+    from jevstiller.encoders._hub import REVISIONS, hub_file, require_cached
+    asked = []
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download",
+                        lambda repo, file, revision=None, **kw: asked.append((repo, file, revision)) or "path")
+    monkeypatch.setattr(huggingface_hub, "try_to_load_from_cache",
+                        lambda repo, file, revision=None, **kw: asked.append((repo, file, revision)) or "path")
+    monkeypatch.setattr(constants, "HF_HUB_OFFLINE", True)
+    hub_file("Xenova/bge-small-en-v1.5", "onnx/model.onnx")
+    hub_file("someone/their-model", "onnx/model.onnx")
+    require_cached("google/siglip-so400m-patch14-384")
+    assert asked == [("Xenova/bge-small-en-v1.5", "onnx/model.onnx", REVISIONS["Xenova/bge-small-en-v1.5"]),
+                     ("someone/their-model", "onnx/model.onnx", None),
+                     ("google/siglip-so400m-patch14-384", "config.json",
+                      REVISIONS["google/siglip-so400m-patch14-384"])]
+
+
+def test_the_pytorch_encoders_load_the_pinned_commit(monkeypatch, tmp_path):
+    """TorchEncoder and TorchImageEncoder pass the pinned commit to transformers (stand-in torch and transformers
+    modules, so this runs without them)."""
+    import huggingface_hub
+
+    from jevstiller.encoders._hub import REVISIONS
+    loaded = []
+
+    class Model:
+        config = types.SimpleNamespace(hidden_size=4, to_json_string=lambda: "{}")
+
+        @classmethod
+        def from_pretrained(cls, name, revision=None, **kw):
+            loaded.append((name, revision))
+            return cls()
+
+        def to(self, device):
+            return self
+
+        def eval(self):
+            return self
+
+        def parameters(self):
+            return []
+
+    logging = types.SimpleNamespace(get_verbosity=lambda: 0, set_verbosity_error=lambda: None,
+                                    set_verbosity=lambda level: None)
+    fake_transformers = types.SimpleNamespace(AutoModel=Model, AutoTokenizer=Model, SiglipVisionModel=Model,
+                                              utils=types.SimpleNamespace(logging=logging))
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=bool)))
+    monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
+    monkeypatch.setitem(sys.modules, "transformers.utils", fake_transformers.utils)
+    cfg = tmp_path / "preprocessor_config.json"
+    cfg.write_text(json.dumps({"size": {"height": 224, "width": 224}}))
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download",
+                        lambda repo, file, revision=None, **kw: loaded.append((repo, revision)) or str(cfg))
+    from jevstiller.encoders._hf import TorchEncoder
+    from jevstiller.encoders._image import TorchImageEncoder
+    TorchEncoder("BAAI/bge-small-en-v1.5", device="cpu")
+    TorchImageEncoder("google/siglip-so400m-patch14-384", device="cpu")
+    small, so400m = REVISIONS["BAAI/bge-small-en-v1.5"], REVISIONS["google/siglip-so400m-patch14-384"]
+    assert loaded == [("BAAI/bge-small-en-v1.5", small)] * 2 + [("google/siglip-so400m-patch14-384", so400m)] * 2
+
+
+def test_an_offline_cache_must_hold_the_pinned_commit(tmp_path):
+    """With the real huggingface_hub and no network: a cache holding the pinned commit serves it (without the
+    `refs/main` a commit download doesn't write, which is why the image's smoke test asks for the commit too); one
+    holding only another commit of the same repo is a missing model, as the startup error says; a repo that isn't
+    pinned is served from its main branch. A subprocess: HF_HUB_OFFLINE is read on import."""
+    from jevstiller.encoders._hub import REVISIONS
+    hub = tmp_path / "models" / "hub"
+    pinned, other = REVISIONS["Xenova/bge-small-en-v1.5"], "0" * 40
+
+    def cached(repo, commit, main=False):
+        d = hub / f"models--{repo.replace('/', '--')}"
+        (d / "snapshots" / commit / "onnx").mkdir(parents=True)
+        (d / "snapshots" / commit / "onnx" / "model.onnx").write_bytes(b"onnx")
+        if main:
+            (d / "refs").mkdir()
+            (d / "refs" / "main").write_text(commit)
+
+    cached("Xenova/bge-small-en-v1.5", pinned)
+    cached("Xenova/bge-base-en-v1.5", other, main=True)
+    cached("someone/their-model", other, main=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("JEVSTILLER_", "TYPESAFE_", "HF_"))}
+    env.update(HF_HUB_OFFLINE="1", HF_HOME=str(tmp_path / "models"))
+    code = ("from jevstiller.encoders._hub import ModelNotAvailable, hub_file\n"
+            "for repo in ('Xenova/bge-small-en-v1.5', 'Xenova/bge-base-en-v1.5', 'someone/their-model'):\n"
+            "    try:\n"
+            "        print(repo, hub_file(repo, 'onnx/model.onnx').split('/snapshots/')[1][:40], sep='|')\n"
+            "    except ModelNotAvailable as e:\n"
+            "        print(repo, 'missing', sep='|')\n")
+    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == [f"Xenova/bge-small-en-v1.5|{pinned}", "Xenova/bge-base-en-v1.5|missing",
+                                     f"someone/their-model|{other}"], r.stdout
