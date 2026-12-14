@@ -84,6 +84,12 @@ and its own Jev key.
   where glibc is 2.41 or later, and 1.17 to 1.18 fail next to numpy 2.
 - **Settings refuse `nan` and `inf`,** which got past the range checks of a few settings.
 
+**0.6.3:**
+- **Models are downloaded at a pinned commit,** the one the benchmarks measured, so a change to a model's repo on
+  the Hugging Face Hub can't change what runs.
+- **New setting `audit_calib_fraction`:** the share of audited requests that goes to calibration. At `1.0`, replays
+  of the benchmark tasks answered 2.2 points more of their requests locally on average; the default is unchanged.
+
 ## Next
 
 - **A tolerance for yes/no answers.** Since 0.5 a `noul` answer is covered for its side of your cut-off. For

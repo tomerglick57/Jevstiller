@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.3 — 2026-12-14
+
+The models jevstiller ships are now downloaded at a pinned commit, the one the benchmarks measured, so a change to a model's repo on the Hugging Face Hub can't change what runs. A new setting, `audit_calib_fraction`, sends more audited requests to calibration; at `1.0`, benchmark replays answered more locally, but the default is unchanged. Also: Dependabot proposes updates to the Python packages.
 
 - **New setting: `audit_calib_fraction`.** The share of audited requests that goes to calibration rather than training (`Config.audit_calib_fraction`, `[engine] audit_calib_fraction`). By default it follows `calib_fraction` (20%), as before, so nothing changes unless it's set. After a task's first student is promoted, audits are its only new calibration rows. At `1.0`, replays of the five benchmark tasks gained 2.2 ± 0.7 points of held-out coverage on average and made fewer Jev calls on four of them; CLINC150 made about 4% more (docs/benchmarks.md, "Audited rows in calibration"). Agreement stayed within the bound. Values outside 0 to 1 are refused. Issue 61.
   - Public API: `Config` has the new field, after `calib_fraction`.

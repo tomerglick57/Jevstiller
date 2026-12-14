@@ -473,7 +473,7 @@ def test_a_model_that_cant_be_had_is_named_without_onnx_runtime(tmp_path):
     assert all("isn't in the local model cache" in line[3] and "HF_HUB_OFFLINE is set" in line[3] for line in lines)
 
 
-# ---- open item of runs 4 and 5, fixed after 0.6.2: model downloads pinned to a commit ---------------------------
+# ---- open item of runs 4 and 5, fixed in 0.6.3: model downloads pinned to a commit ------------------------------
 
 def test_every_shipped_model_is_pinned_to_a_commit():
     """Each model jevstiller ships, text and image, PyTorch and ONNX, has a pinned commit, and no pin is left over."""
