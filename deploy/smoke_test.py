@@ -88,7 +88,8 @@ BAKED = """
 import importlib.util, json, os
 from huggingface_hub import try_to_load_from_cache
 from jevstiller.encoders import IMAGE_MODELS, TIERS
-has = lambda repo, file: isinstance(try_to_load_from_cache(repo, file), str)
+from jevstiller.encoders._hub import revision
+has = lambda repo, file: isinstance(try_to_load_from_cache(repo, file, revision=revision(repo)), str)
 print(json.dumps({"offline": os.environ.get("HF_HUB_OFFLINE", "").upper() in ("1", "ON", "YES", "TRUE"),
                   "text": [t for t, (_, repo) in TIERS.items() if has(repo, "onnx/model.onnx")],
                   "images": [n for n, m in IMAGE_MODELS.items() if m["onnx"] and has(*m["onnx"])],

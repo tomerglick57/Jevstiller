@@ -61,7 +61,7 @@ jevstiller serve --config jevstiller.toml
 
 ## Models and the network
 
-The encoders are models from the Hugging Face Hub. Where the server gets them:
+The encoders are models from the Hugging Face Hub. Each model jevstiller ships (the text tiers and the image models) is downloaded at a pinned commit, the one the benchmarks measured, so a later change to its repo on the Hub doesn't reach your server. A model you name yourself (`onnx:<repo>`, `torch:<model>`) follows its repo's main branch. Where the server gets them:
 
 - **An image with a model baked in** (the published image, and any build with `PRELOAD_ENCODER`, the default, or `PRELOAD_IMAGES`): `HF_HUB_OFFLINE` is set, so the server never contacts the Hub, and every model it runs with must be baked in.
   - Another text encoder (`JEVSTILLER_ENCODER=base`) needs `--build-arg PRELOAD_ENCODER=base`.
@@ -69,7 +69,7 @@ The encoders are models from the Hugging Face Hub. Where the server gets them:
   - A model that isn't baked in stops the server at start, with a message that names it and the build argument that adds it.
   - `PRELOAD_IMAGES` needs `PRELOAD_ENCODER`: the build stops without it.
 - **An image with nothing baked in** (`--build-arg PRELOAD_ENCODER=`): the encoder is downloaded at start, into `/models`. That needs `huggingface.co`, and a writable `/models`: with a read-only root filesystem, mount a volume or a tmpfs there.
-- **pip:** models are downloaded on first use into the Hugging Face cache (`~/.cache/huggingface`, or `HF_HOME`). With `HF_HUB_OFFLINE=1`, a model that isn't there stops the server at start, as in the image.
+- **pip:** models are downloaded on first use into the Hugging Face cache (`~/.cache/huggingface`, or `HF_HOME`). With `HF_HUB_OFFLINE=1`, a model that isn't there at its pinned commit stops the server at start, as in the image.
 
 The build arguments bake in the ONNX models the CPU image uses. On a GPU the encoders run on PyTorch, and need their PyTorch weights: add them to your GPU build, or leave `HF_HUB_OFFLINE` unset there.
 
@@ -77,7 +77,7 @@ The build arguments bake in the ONNX models the CPU image uses. On a GPU the enc
 1. Use an image with every model it will run with baked in: the published image for text questions, or your own build with `PRELOAD_ENCODER`, and `EXTRAS=images` with `PRELOAD_IMAGES` for images.
 2. Build or pull it where there is network, and bring it in through your registry, or with `docker save` and `docker load`.
 3. Check it there: `python deploy/smoke_test.py <image>` runs it with no network at all, with each model it has, and checks that a model it lacks stops it at start.
-4. Without Docker, copy in a Hugging Face cache that has the models, and set `HF_HOME` to it and `HF_HUB_OFFLINE=1`. To fill one, on a machine with network: `HF_HOME=./models python -c "from jevstiller import load_encoder; load_encoder('small', backend='onnx')"` (for images, also `from jevstiller.encoders import load_image_encoder; load_image_encoder('siglip', device='cpu')`).
+4. Without Docker, copy in a Hugging Face cache that has the models at their pinned commits, and set `HF_HOME` to it and `HF_HUB_OFFLINE=1`. Fill it with jevstiller itself, which fetches those commits (a plain `hf download` fetches the repo's main branch, which can move). To fill one, on a machine with network: `HF_HOME=./models python -c "from jevstiller import load_encoder; load_encoder('small', backend='onnx')"` (for images, also `from jevstiller.encoders import load_image_encoder; load_image_encoder('siglip', device='cpu')`).
 
 ## Configure
 
