@@ -40,7 +40,7 @@ Ask the user, don't guess:
 - **`target_agreement`**: the share of requests that must get Jev's answer (default 0.98).
 - **`noul_cutoffs`**: the cut-off the code compares a yes/no probability with (default 0.5). Use `[]` to forward yes/no questions when the code uses the probability itself.
 - **`confidence_floor`**: when the code treats a low Jev confidence as "unsure".
-- **`tenancy = "per_key"`**: when several services or customers must not share local models.
+- **`tenancy = "per_key"`**: when several services or customers must not share local models, or don't trust each other. In the default shared tenancy, one caller can make a question's local answers wrong for another.
 
 Settings reference: `docs/configuration.md`. Production deployment: `docs/deploy.md`.
 

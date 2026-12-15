@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Docs: **shared tenancy is for callers that trust each other.** Security audit run 5's finding 9 is not fixed, by decision, and the docs now say what it means: in the default shared tenancy, a caller who is alone on a new question while it warms up can make its local answers wrong for the callers after it, and the audit doesn't always catch it. Measured with `experiments/shared_warmup.py` (a stand-in encoder and teacher, every setting at its default): 15–16% wrong answers for the next 5,000 honest requests against a 2% budget, falling to about 1% after the drift check's fallback if the attacker stops, and staying at 3–8% while it sends 80% of the question's traffic. Use `per_key` or a tenants map for callers that don't trust each other (docs/security.md, run 5; docs/proxy.md, "Tenancy").
+
 ## 0.6.3 — 2026-12-14
 
 The models jevstiller ships are now downloaded at a pinned commit, the one the benchmarks measured, so a change to a model's repo on the Hugging Face Hub can't change what runs. A new setting, `audit_calib_fraction`, sends more audited requests to calibration; at `1.0`, benchmark replays answered more locally, but the default is unchanged. Also: Dependabot proposes updates to the Python packages.

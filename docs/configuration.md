@@ -191,7 +191,7 @@ Environment variables use the setting's name in upper case: `JEVSTILLER_PORT`, `
 | `upstream` | `https://api.typesafe.ai` | `--upstream` | Where forwarded requests go. An http(s) URL without credentials: `user:pass@` would replace every caller's key. |
 | `upstream_timeout_s` | `9.0` | `--upstream-timeout` | Under the SDK's 10 s client timeout. Timeout → 504. |
 | `max_upstream_inflight` | `256` | | Concurrent forwarded requests; beyond → 503 `retry-after: 1`. |
-| `tenancy` | `shared` | `--tenancy` | `shared`: one tenant, every key shares tasks. `per_key`: tasks separate per API key. |
+| `tenancy` | `shared` | `--tenancy` | `shared`: one tenant, every key shares tasks, for callers that trust each other. `per_key`: tasks separate per API key, for callers that don't ([proxy](proxy.md), "Tenancy"). |
 | `tenants` / `tenants_file` | `{}` | `--tenants-file` | Key hash → tenant name (hashes from `jevstiller key-hash`; must be 32 lowercase hex). Unlisted keys follow `tenancy`. |
 | `key_ttl_s` | `3600` | | How long a key stays accepted after Jev last answered a systemone request with it. Finite, ≥ 0. |
 | `access_token` / `access_token_file` | none | `--access-token`, `--access-token-file` | Callers must send `x-jevstiller-token`. Never forwarded. |
