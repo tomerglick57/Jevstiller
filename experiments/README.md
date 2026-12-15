@@ -15,6 +15,7 @@ python3 experiments/jev_profile.py --model jev-1.14.0 --fixtures-only           
 python3 experiments/run.py --dataset banking77 --teacher jev --jev-model jev-1.14.0 --encoder small --backend onnx --max-jev-calls 9000   # another Jev model, cached on its own
 python3 experiments/record_answers.py --dataset banking77                          # record Jev's answer for every message into the cache (~$0.35)
 python3 experiments/confidence_floor.py --dataset banking77                        # a caller's confidence check, with and without Task.confidence_floor (no key)
+python3 experiments/shared_warmup.py --control                                     # a shared question warmed up by one caller who steers it (security audit run 5, finding 9; no key, no downloads)
 ```
 
 `bench.sh` runs, per task, `run.py --teacher cached` (the replay), `baselines.py` (four threshold rules on identical

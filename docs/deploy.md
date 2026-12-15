@@ -85,7 +85,7 @@ Start from `deploy/jevstiller.toml`. Every key is in [configuration.md](configur
 
 | Decision | Setting | Default |
 |---|---|---|
-| Do all callers share trained tasks? | `tenancy = "shared" \| "per_key"`, or a tenants map | shared |
+| Do all callers share trained tasks? Only callers that trust each other should ([proxy](proxy.md), "Tenancy"). | `tenancy = "shared" \| "per_key"`, or a tenants map | shared |
 | Who may use the proxy? | `allow_networks`, `access_token_file` | anyone who can reach it |
 | Keep request text? | `store_text`, `text_retention_days` | kept |
 | Admin API and metrics | `admin_token_file` | off |

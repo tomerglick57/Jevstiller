@@ -81,8 +81,8 @@ Extra headers on every `/v1/systemone` response:
   - Until a key is accepted, nothing is answered locally for it and no task is created from its requests. They are forwarded first and recorded only after Jev's successful answer.
   - For any key, a new question counts towards becoming a task (`admit_after`) only when Jev answered it: questions Jev rejects never become tasks.
 - **Tenancy.**
-  - `shared` (default): every key's tasks are shared, so all of a company's services benefit.
-  - `per_key`: each key's tasks, data and students are separate.
+  - `shared` (default): every key's tasks are shared, so all of a company's services benefit. The callers must trust each other: the bound covers a task's combined traffic, and the first caller of a question can make its local answers wrong for the callers after it (security audit run 5, finding 9).
+  - `per_key`: each key's tasks, data and students are separate. Use it, or a tenants map, when callers don't trust each other: separate customers, or services you don't control.
   - A tenants map (`tenants` or `tenants_file`: key hash → tenant name, hashes from `jevstiller key-hash`) groups chosen keys.
 
 ## Errors and limits
