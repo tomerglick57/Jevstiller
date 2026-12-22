@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed: after a fresh `pip install` on Python 3.11 or newer, the proxy stopped at startup** with `AttributeError: 'tokenizers.Tokenizer' object has no attribute 'enable_truncation'`. tokenizers 1.0.0, released on 2026-12-15, replaced the calls the text encoder made. It now works with both the old and the new versions. They give the same token ids on every benchmark message (only some rare punctuation, mostly of historic scripts, is read differently), so models already trained stay valid.
+  - On 0.6.3 and earlier: `pip install "tokenizers<1"`.
+  - Not affected: the Docker image, `jevstiller[gpu]` and Python 3.10, which install an older tokenizers.
 - **A new target takes effect at once.** Changing a question's target (`jevstiller admin target`, the admin API, `TaskManager.set_target`) changed what the status reported and what the next model was trained for, but the model in production kept answering at the threshold picked for the old target. A raised target could stay ignored for good: a model checked against a stricter target answers fewer requests, and a new model that answers fewer than the one in production was rejected. This affects every earlier release.
   - The production model's threshold is now picked again for the new target, on the same calibration rows, with no retraining. After a raise, nothing is answered locally until that is done, usually a second or two. If no threshold meets the new target, every request goes to Jev until a model that meets it has trained and passed shadow; the status and the status page say so.
   - **After upgrading,** a target raised on an earlier release is applied when its question is next used, so that question may answer less locally than before.
