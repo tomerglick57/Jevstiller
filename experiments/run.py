@@ -21,6 +21,11 @@ from image_jev import ImageJevTeacher, cache_path  # noqa: E402
 from jevstiller import Config, Jevstiller, Task, load_encoder  # noqa: E402
 from jevstiller.teachers import CachedTeacher, SyntheticTeacher  # noqa: E402
 
+PRODUCT = Config()                          # replays run the loop as it ships, unless a flag says otherwise
+THRESHOLDS = [("--min-train", "min_train_samples", 500), ("--min-per-class", "min_samples_per_class", 5),
+              ("--min-calib", "min_calib_samples", 200), ("--min-new", "min_new_samples", 1000),
+              ("--shadow-min", "shadow_min_samples", 300)]                    # flag, Config field, --early's value
+
 
 class CacheOnlyTeacher:
     """Stands in for Jev when every answer is already in the cache (`--teacher cached`, no API key needed)."""
@@ -84,7 +89,7 @@ class Capped:
         return self.inner.classify(texts, task)
 
 
-CHECKPOINTS = [250, 500, 1000, 2000, 3000, 5000, 7500, 10000, 15000, 20000, 30000, 50000, 75000, 100000]
+CHECKPOINTS = [250, 500, 1000, 2000, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 30000, 50000, 75000, 100000]
 JEV_RPM = 1200
 
 
@@ -111,13 +116,15 @@ def main() -> None:
     ap.add_argument("--eval-size", type=int, default=2000)
     ap.add_argument("--batch", type=int, default=100)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--audit", type=float, default=0.02)
-    ap.add_argument("--min-train", type=int, default=500)
-    ap.add_argument("--min-per-class", type=int, default=5)
-    ap.add_argument("--min-calib", type=int, default=200)
-    ap.add_argument("--min-new", type=int, default=1000)
-    ap.add_argument("--shadow-min", type=int, default=300)
-    ap.add_argument("--ood-max-ref", type=int, default=5000)
+    ap.add_argument("--audit", type=float, default=PRODUCT.audit_rate)
+    for flag, name, _ in THRESHOLDS:
+        ap.add_argument(flag, type=int, default=None, help=f"Config.{name} (default: the product's, "
+                                                           f"{getattr(PRODUCT, name)})")
+    ap.add_argument("--early", action="store_true",
+                    help="the lower thresholds this script used until 2026-12-22 ("
+                         + ", ".join(f"{flag} {early}" for flag, _, early in THRESHOLDS)
+                         + "): the results in docs/benchmarks.md marked 'early thresholds'")
+    ap.add_argument("--ood-max-ref", type=int, default=PRODUCT.ood_max_ref)
     ap.add_argument("--rare-classes", default=None, choices=["wait", "defer"],
                     help="classes below --min-per-class: train and defer them to the teacher (Config's default), "
                          "or wait for them")
@@ -137,6 +144,10 @@ def main() -> None:
     ap.add_argument("--out", default="experiments/results")
     ap.add_argument("--tag", default="")
     a = ap.parse_args()
+    for flag, name, early in THRESHOLDS:                        # recorded with the results, whichever they were
+        dest = flag[2:].replace("-", "_")
+        if getattr(a, dest) is None:
+            setattr(a, dest, early if a.early else getattr(PRODUCT, name))
 
     root = Path(__file__).resolve().parents[1]
     load_env(root / ".env")
@@ -232,11 +243,13 @@ def main() -> None:
     # --- replay ----------------------------------------------------------------------------------------
     checkpoints = []
     window = []          # (served_by_student, ) for the last 1000 requests
-    seen = 0
+    seen, first_local = 0, None
     next_cp = [c for c in CHECKPOINTS if c <= len(stream)] + [len(stream)]
     texts = [t for t, _ in stream]
     for s in range(0, len(texts), a.batch):
         res = js.classify_batch(texts[s:s + a.batch])
+        if first_local is None:
+            first_local = next((s + i + 1 for i, r in enumerate(res) if r.source != "teacher"), None)
         window += [r.source != "teacher" for r in res]
         window = window[-1000:]
         seen += len(res)
@@ -278,7 +291,7 @@ def main() -> None:
     final = js.status()
     results = {"args": vars(a), "task_version": task.version, "encoder": enc.id, "encoder_device": getattr(enc, "device", "cpu"),
                "encoder_ms_per_text": enc_ms, "n_stream": len(stream), "n_eval": len(ev), "n_classes": len(task.labels),
-               "teacher_profile": profile, "checkpoints": checkpoints, "burst": burst,
+               "teacher_profile": profile, "first_local_at": first_local, "checkpoints": checkpoints, "burst": burst,
                "final_status": {k: v for k, v in final.__dict__.items() if k != "events"}, "events": final.events,
                "teacher_cache": {"hits": getattr(teacher, "hits", None), "misses": getattr(teacher, "misses", None)}}
     (out / "results.json").write_text(json.dumps(results, indent=2, default=float))

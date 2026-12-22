@@ -1,6 +1,6 @@
 # Cut your Jev API bill
 <!-- title: Cut your Jev API bill: what Jev costs and three ways to pay less -->
-<!-- description: Jev costs $0.042 per million input tokens and nothing for output, so the bill is requests × tokens per request. Shorter states, several questions per request, and answering repeated questions locally with Jevstiller (typically 60–75% of an intent or topic question): what each saves, when it applies, and when none of them helps. -->
+<!-- description: Jev costs $0.042 per million input tokens and nothing for output, so the bill is requests × tokens per request. Shorter states, several questions per request, and answering repeated questions locally with Jevstiller (typically 65–80% of an intent or topic question): what each saves, when it applies, and when none of them helps. -->
 
 ## What Jev costs
 
@@ -17,7 +17,7 @@ Everything you pay for is input: the state (your text), the instructions and the
 
 > spend ≈ requests × input tokens per request × $0.042 per million
 
-A short support message with a five-class question runs to roughly 400 input tokens once the instructions and class descriptions are counted, which is about $17 per million requests. Banking77, with 77 described intents per request, cost $0.62 for 11,083 requests in [the benchmark](../benchmarks.md), about $56 per million. Jev is cheap; the bill only matters at high volume, and at high volume it is one more external call per decision.
+A short support message with a five-class question runs to roughly 400 input tokens once the instructions and class descriptions are counted, which is about $17 per million requests. A Banking77 request, with 77 described intents, is about 1,700 tokens in [the benchmark](../benchmarks.md): $71 per million requests. Jev is cheap; the bill only matters at high volume, and at high volume it is one more external call per decision.
 
 ## Three ways to pay less
 
@@ -25,7 +25,7 @@ A short support message with a five-class question runs to roughly 400 input tok
 |---|---|---|
 | Send less per request: shorter states, tighter instructions | tokens on every request | always; it is the first thing to try, and needs no software |
 | Ask several questions per request | one state's tokens per extra question (the state is billed once) | your service asks several questions about the same input |
-| Answer repeated questions locally from Jev's own answers ([Jevstiller](https://github.com/tomerglick57/Jevstiller)) | the share answered locally, typically 60–75% on intent and topic questions | the same question is asked thousands of times about different inputs |
+| Answer repeated questions locally from Jev's own answers ([Jevstiller](https://github.com/tomerglick57/Jevstiller)) | the share answered locally, typically 65–80% on intent and topic questions | the same question is asked thousands of times about different inputs |
 
 Caching identical requests helps only with retries and duplicate events: most real text is never repeated exactly.
 
@@ -33,17 +33,17 @@ Caching identical requests helps only with retries and duplicate events: most re
 
 Jevstiller sits in front of Jev as a drop-in proxy (set `TYPESAFE_BASE_URL`). For each repeated question it trains a small classifier on Jev's answers to your traffic. It answers a request itself only when a statistical bound says that keeps agreement with Jev above your target (98% by default). Everything else, plus a permanent 2% audit, goes to Jev.
 
-On five public tasks replayed against Jev's recorded answers ([benchmarks](../benchmarks.md)), at a 98% target:
+On five public tasks replayed against Jev's recorded answers ([benchmarks](../benchmarks.md)), once trained, at a 98% target:
 
 | Task | Requests answered locally (no Jev call) | Agreement with Jev |
 |---|---:|---:|
-| Banking77, 77 intents | 61.7% | 99.40% |
-| CLINC150, 150 intents | 65.1% | 99.65% |
-| AG News, 4 topics | 74.2% | 99.75% |
-| TweetEval sentiment | 19.3% | 98.80% |
-| TweetEval offensive | 21.3% | 99.55% |
+| Banking77, 77 intents | 66.4% | 99.23% |
+| CLINC150, 150 intents | 71.9% | 98.80% |
+| AG News, 4 topics | 79.3% | 99.34% |
+| TweetEval sentiment | 20.0% | 98.80% |
+| TweetEval offensive | 25.5% | 98.95% |
 
-The share answered locally is the share of calls, and of input tokens, that never reach Jev. It follows how consistent Jev is on the task. Where Jev itself is noisy (the tweet tasks), most requests still go to Jev. Lowering the target to 95% roughly doubles the local share on the noisy tasks.
+The share answered locally is the share of calls, and of input tokens, that never reach Jev. It follows how consistent Jev is on the task. Where Jev itself is noisy (the tweet tasks), most requests still go to Jev. Lowering the target to 95% raises the local share on the noisy tasks by about 70%.
 
 `jevstiller admin status <task>` reports the calls avoided and their estimated cost (`price_per_mtok`, default $0.042 per million input tokens).
 
@@ -76,11 +76,11 @@ Yes. The state is sent and billed once per request, so each extra question costs
 
 ### How much of a Jev bill can Jevstiller remove?
 
-The share of requests it answers locally. On intent and topic classification that was 69% to 80% in the benchmarks at a 98% agreement target; on noisy sentiment tasks, 22% to 24%. The remaining requests and a 2% audit sample still go to Jev.
+The share of requests it answers locally. On intent and topic classification that was 66% to 79% in the benchmarks at a 98% agreement target, once trained; on two tweet tasks where Jev itself is inconsistent, 20% to 26%. The remaining requests and a 2% audit sample still go to Jev.
 
 ### Does Jevstiller save money from the first day?
 
-No. Every request goes to Jev until a question has about a thousand of Jev's answers, a local model has trained, and it has passed a shadow test on live traffic. Those requests were going to Jev anyway; each one becomes a training row.
+No. Every request goes to Jev until a question has about 3,500 of Jev's answers: 2,500 to train and calibrate a local model, and 1,000 while it is checked in shadow on live traffic. Those requests were going to Jev anyway; each one becomes a training row.
 
 ### Is answering locally from Jev's answers allowed under TypeSafe's terms?
 

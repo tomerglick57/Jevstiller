@@ -57,7 +57,18 @@ def test_task_lifecycle_through_the_admin_api(stack, world):
     assert task["tenant"] == "default" and task["loaded"] and task["classes"] == 5
     st = _admin(proxy, "GET", f"/tasks/{key}").json()
     assert "Task:" in st["report"] and st["status"]["requests"] >= 1500 and st["status"]["production"]
+    assert 0 < st["status"]["audit_local_n"] <= st["status"]["audit_n"]                    # test_local_disagreement.py
+    assert "of the student's own answers" in st["report"]
     assert _admin(proxy, "GET", f"/tasks/{key}/versions").json()[0]["name"] == "student:v1"
+
+    # a new target applies without a retrain: the same version, with its threshold picked again (test_target.py)
+    r = _admin(proxy, "POST", f"/tasks/{key}/target", json={"target_agreement": 0.8})
+    assert r.json() == {"key": key, "target_agreement": 0.8}
+    _post(proxy, _body(state="w1 w2"))
+    now = _admin(proxy, "GET", f"/tasks/{key}").json()["status"]
+    assert now["production"] == st["status"]["production"] and now["target_agreement"] == 0.8
+    assert now["policy"]["budget"] == pytest.approx(0.2 * 0.85)
+    assert now["policy"]["expected_coverage"] > st["status"]["policy"]["expected_coverage"]
 
     assert _admin(proxy, "POST", f"/tasks/{key}/target", json={"target_agreement": 0.99}).status_code == 200
     assert _admin(proxy, "POST", f"/tasks/{key}/target", json={"target_agreement": 2}).status_code == 422

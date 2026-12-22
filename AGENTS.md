@@ -11,7 +11,7 @@ Jevstiller is a drop-in HTTP proxy for TypeSafe's Jev API (`/v1/systemone`). It 
 - volume is in the thousands of requests per question or more;
 - the user cares about Jev cost, rate limits (429s) or latency (~300 ms per call).
 
-Expect 60–75% of requests answered locally on intent and topic questions, and about 20% where Jev itself is inconsistent (benchmarks: `docs/benchmarks.md`).
+Expect 65–80% of requests answered locally on intent and topic questions once a question has trained (after about 3,500 requests), and 20–25% where Jev itself is inconsistent (benchmarks: `docs/benchmarks.md`).
 
 It does not help with:
 - questions built per request;
@@ -21,7 +21,7 @@ It does not help with:
 
 See `docs/coverage.md`.
 
-**Tell the user about TypeSafe's terms** before setting it up. The project trains on Jev's output, and TypeSafe's Master Customer Agreement §2.3(b) restricts training on it. The README's "TypeSafe's terms" section gives the project's reading. The decision is the user's.
+**Tell the user about TypeSafe's terms** before setting it up. The project trains on Jev's output, and TypeSafe's Master Customer Agreement §3.3(b) restricts training on it. The README's "TypeSafe's terms" section gives the project's reading. The decision is the user's.
 
 ### Setup
 

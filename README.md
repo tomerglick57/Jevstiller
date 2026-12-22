@@ -38,30 +38,32 @@ The recording above is [examples/proxy_demo.py](examples/proxy_demo.py): 5,000 r
 
 Jev is fast, cheap and typed. It is also ~300 ms away, per answer, at every load we tried (16 to 64 concurrent callers, up to 190 requests/s, p50 300 ms), and it is hosted: every classification is a network call to one vendor, under published rate limits (80 requests and 100,000 tokens a second as of October 2026; 1,200 requests a minute at launch) that TypeSafe adjusts at its own discretion. Jevstiller is for the workload where that hurts: decisions made one after another (an agent loop, a game tick, classify-then-act pipelines), latency budgets in milliseconds, boxes with no egress, or simply not wanting every classification to depend on one external API.
 
-On Banking77 (77 customer-support intents), replayed against Jev's recorded answers with the default settings, the local model answered **61.7% of held-out messages at 99.40% agreement with Jev** (target 98%), about 60% of traffic from 5,000 messages on, and kept Jev's accuracy (78.8% vs Jev's 78.5% on the dataset's labels). The live run of 2026-09-25, below, gave 70.7% at 99.45% with `rare_classes = "wait"`, the default then, which starts later and ends higher ([benchmarks](docs/benchmarks.md#rare-classes-defer-or-wait)). A local answer takes ~15 ms on CPU (p50), about 20× faster than Jev; one CPU process answers ~130 messages/s, a GPU ~2,000/s.¹
+On Banking77 (77 customer-support intents), replayed against Jev's recorded answers with the default settings, the local model ended up answering **66.4% of held-out messages at 99.23% agreement with Jev** (target 98%; means of six replays), and kept Jev's accuracy (77.9% vs Jev's 77.8% on the dataset's labels). Its first answer came after about 3,500 messages; from message 5,000 on it answered 62% of the traffic. A local answer takes ~15 ms on CPU (p50), about 20× faster than Jev; one CPU process answers ~130 messages/s, a GPU ~2,000/s.¹
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/tomerglick57/Jevstiller/raw/main/docs/media/results-dark.svg">
-  <img alt="Over 11,083 messages the share answered locally rises from 0% to 70.7%, while agreement with Jev stays between 99.25% and 99.75%, above the 98% target." src="https://github.com/tomerglick57/Jevstiller/raw/main/docs/media/results-light.svg" width="720">
+  <img alt="Of 11,083 messages, none is answered locally until the first model passes its checks at about message 3,500. Then the share answered locally is 60%, rising to 66.4%, while agreement with Jev stays at 99.2%, above the 98% target." src="https://github.com/tomerglick57/Jevstiller/raw/main/docs/media/results-light.svg" width="720">
 </picture>
 
 ## Benchmark
 
 <!-- bench:start -->
-Five public tasks, replayed through the loop with Jev's recorded answers as the teacher (bge-small on CPU, target agreement 98%). Answered locally and agreement are measured on 2,000 held-out rows against Jev; accuracy is against the dataset's own labels, for Jev alone and for the system (student where it answers, Jev elsewhere).
+Five public tasks, replayed through the loop with Jev's recorded answers as the teacher and every setting at its default (bge-small on CPU, target agreement 98%). Answered locally and agreement are measured at the end of each replay, on 2,000 held-out rows against Jev; accuracy is against the dataset's own labels, for Jev alone and for the system (student where it answers, Jev elsewhere). Means of 6 replays per task, each with its own random split.
 
 | Task | Answered locally | Agreement with Jev | Accuracy, Jev / system |
 |---|---:|---:|---:|
-| Banking77, 77 intents | **61.7%** | **99.40%** | 78.5% / 78.8% |
-| CLINC150, 150 intents | **65.1%** | **99.65%** | 90.1% / 90.2% |
-| AG News, 4 sections | **74.2%** | **99.75%** | 88.7% / 88.6% |
-| TweetEval sentiment, 3 classes | **19.3%** | **98.80%** | 64.2% / 64.5% |
-| TweetEval offensive, 2 classes | **21.3%** | **99.55%** | 73.8% / 73.8% |
+| Banking77, 77 intents | **66.4%** | **99.23%** | 77.8% / 77.9% |
+| CLINC150, 150 intents | **71.9%** | **98.80%** | 90.7% / 91.0% |
+| AG News, 4 sections | **79.3%** | **99.34%** | 89.0% / 88.9% |
+| TweetEval sentiment, 3 classes | **20.0%** | **98.80%** | 66.0% / 66.2% |
+| TweetEval offensive, 2 classes | **25.5%** | **98.95%** | 73.0% / 73.3% |
 
-Over 100 random splits across the 5 tasks, the calibrated threshold exceeded the 2% budget once; the usual point-estimate rule exceeded it on 6–12 of 20 splits per task.
+29 of the 30 replays ended at 98% agreement or more on their held-out rows; the lowest was 97.80% (CLINC150).
+
+Outside the loop, over 100 random splits of the 5 tasks, the calibrated threshold exceeded the 2% budget once; the usual point-estimate rule exceeded it on 6–12 of 20 splits per task.
 <!-- bench:end -->
 
-Coverage tracks how consistent Jev itself is on a task, not how hard the task is: on the tweets Jev agrees with the dataset's labels only 64% and 74% of the time, so the student answers the confident quarter and forwards the rest, and the system's accuracy still matches Jev's. The threshold-rule comparison, what other targets buy, and the one-command reproduction: [docs/benchmarks.md](docs/benchmarks.md#benchmark).
+Coverage tracks how consistent Jev itself is on a task, not how hard the task is: on the tweets Jev agrees with the dataset's labels only 66% and 73% of the time, so the student answers the confident fifth to quarter and forwards the rest, and the system's accuracy still matches Jev's. The threshold-rule comparison, what other targets buy, and the one-command reproduction: [docs/benchmarks.md](docs/benchmarks.md#benchmark).
 
 ## The contract
 
@@ -72,6 +74,10 @@ target_agreement = 0.98      →  disagreement budget = 2% of all requests
 ```
 
 The routing threshold is chosen on a held-out, IID calibration set so that, with 95% confidence, the share of requests the local model answers *and* gets different from Jev stays within the budget. It uses an exact finite-sample bound (Clopper–Pearson), testing candidate thresholds strictest-first. It is not tuned by eye, and it is re-verified forever on the audit channel. If the audit shows the contract is broken, everything falls back to Jev automatically.
+
+The budget counts every request, the forwarded ones included, so among the *local* answers alone the share that differs from Jev can be higher: 2% of all requests is 10% of the local answers when a fifth of requests are answered locally. `jevstiller admin status <task>` shows both numbers.
+
+Changing the target applies at once, without a retrain: the threshold is picked again for it, and after a raise nothing is answered locally until that has happened.
 
 If your code also acts on Jev's `confidence`, for example sending answers below 0.6 to review, set that number as the task's `confidence_floor`. The bound then also counts the requests Jev would have been less sure about than that, and local answers report at least that confidence. See [configuration](docs/configuration.md).
 
@@ -168,11 +174,14 @@ r.source       # "teacher" at first — later "student:v9"
 print(js.status().report())
 ```
 
+The report, here at the end of one of the benchmark's TweetEval sentiment replays (shortened):
+
 ```text
-Task: support_router   version 89a7438c2f7d   mode: cascade   audit rate 2%
-Production: student:v9   Shadow: -
-Requests: 11,083   student 69.8%   teacher 30.2%
-Agreement with teacher (audit, n=415): 99.40% [98.46%, 99.84%]   target 98%   OK
+Task: tweet_sentiment   version a81e8b9e649d   mode: cascade   audit rate 2%
+Production: student:v16   Shadow: -
+Requests: 57,899   student 17.8%   teacher 82.2%
+Agreement with teacher (audit, n=500): 99.40% [98.46%, 99.84%]   target 98%   OK
+  of the student's own answers (n=102), 2.9% differ from the teacher's [0.8%, 7.4%]
   note: agreement with the teacher is not accuracy.
 ```
 
@@ -187,7 +196,7 @@ Agreement with teacher (audit, n=415): 99.40% [98.46%, 99.84%]   target 98%   OK
 - **Student**: numpy logistic regression on the teacher's *distribution*, early-stopped on a validation slice.
 - **OOD gate**: kNN distance in embedding space — unlike anything seen → Jev, whatever the head says.
 - **Audit channel**: a fixed random slice always goes to Jev. The only unbiased view of production, and the price of the guarantee.
-- **Versions**: immutable `student:vN` directories; promote, roll back, or `export()` a standalone bundle.
+- **Versions**: one `student:vN` directory per trained model; promote, roll back, or `export()` a standalone bundle.
 
 The full reasoning — including the five loop bugs the first real replay found and how they were fixed — is in [DESIGN.md](DESIGN.md).
 
@@ -217,11 +226,12 @@ Not for: tasks with changing class lists (retrain from scratch), non-text input,
 
 ## Reproduce the numbers
 
-Jev's answers for every Banking77 message ship with the repository, so the headline result replays without an API key:
+Jev's answers for every Banking77 message ship with the repository, so the Banking77 result replays without an API key:
 
 ```bash
 git clone https://github.com/tomerglick57/Jevstiller && cd Jevstiller && pip install jevstiller
-bash experiments/reproduce.sh      # the Banking77 result above, on CPU, 10-15 minutes: 61.7% coverage at 99.40% agreement, deterministic
+bash experiments/reproduce.sh            # the first of the six replays, on CPU, 10-15 minutes: 62.9% coverage at 99.65% agreement, deterministic
+bash experiments/reproduce.sh --seed 1   # the second; the last is --seed 5
 ```
 
 ```bash
@@ -233,9 +243,9 @@ See [experiments/README.md](experiments/README.md).
 
 ## TypeSafe's terms
 <!-- title: TypeSafe's terms and Jevstiller -->
-<!-- description: TypeSafe's Master Customer Agreement §2.3(b) restricts training on Jev's output. What the clause says, why we read Jevstiller's small per-question classifiers as outside it, and why you should decide for your own deployment. -->
+<!-- description: TypeSafe's Master Customer Agreement §3.3(b) restricts training on Jev's output. What the clause says, why we read Jevstiller's small per-question classifiers as outside it, and why you should decide for your own deployment. -->
 
-Jevstiller runs on your own Jev key and your own traffic, so TypeSafe's [Master Customer Agreement](https://typesafe.ai/legal/mca) applies to how you use it. Read it first. §2.3(b) says a customer may not use Jev's output to "perform model distillation, train a model to imitate the output of the Services, or develop (or to facilitate the development of) a similar or competing product or service", and §6(a) lets TypeSafe suspend access over a breach.
+Jevstiller runs on your own Jev key and your own traffic, so TypeSafe's [Master Customer Agreement](https://typesafe.ai/legal/mca) applies to how you use it. Read it first. In the version of December 17, 2026, §3.3(b) says a customer may not use Jev's output to "perform model distillation, train a model to imitate the output of the Services, or develop (or to facilitate the development of) a similar or competing product or service", and §7(a) lets TypeSafe suspend access immediately over a breach.
 
 We don't believe Jevstiller does what that clause is about. Nothing it builds resembles Jev:
 - Each local model is a small classifier (one linear layer over a frozen open-source sentence encoder) for **one** of your questions, trained only on your own requests and Jev's answers to them.

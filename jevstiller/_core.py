@@ -25,7 +25,7 @@ from ._calibrate import RoutingPolicy, clopper_pearson_lower, clopper_pearson_up
 from ._registry import Bundle, Registry
 from ._store import Record, SampleStore, free_bytes, text_hash
 from ._task import MODES, Config, State, Task, check_cutoffs, check_floor, noul_labels, state_text, stored_text
-from ._training import FitJob, decide, run_fit_job
+from ._training import FitJob, decide, refit_policy, run_fit_job
 from .encoders import Encoder, HashEncoder
 from .teachers import Teacher, TeacherOutput, peakedness
 
@@ -170,6 +170,10 @@ class Status:
     confidence_floor: float | None = None   # the task's (Task.confidence_floor); production's own is in `policy`
     kind: str = "choice"                    # "noul": a yes/no question answered with a probability
     cutoffs: tuple | None = None            # a yes/no task's cut-offs (Task.cutoffs); production's own are in `policy`
+    audit_local_n: int = 0                  # audited requests the student would have answered on its own
+    local_disagreement: float | None = None      # share of those answers that differ from the teacher's: the target
+    local_disagreement_lb: float | None = None   # limits differing answers per request, so this can be higher
+    local_disagreement_ub: float | None = None
 
     def report(self, events: bool = True) -> str:
         """The status as text. `events=False` leaves out the last five loop events."""
@@ -194,7 +198,11 @@ class Status:
                 ok = "BROKEN"
             L.append(f"Agreement with teacher (audit, n={self.audit_n:,}): {self.audit_agreement:.2%} "
                      f"[{self.audit_agreement_lb:.2%}, {self.audit_agreement_ub:.2%}]   "
-                     f"target {self.target_agreement:.0%}   {ok}")
+                     f"target {100 * self.target_agreement:g}%   {ok}")
+            if self.local_disagreement is not None:
+                L.append(f"  of the student's own answers (n={self.audit_local_n:,}), {self.local_disagreement:.1%} "
+                         f"differ from the teacher's [{self.local_disagreement_lb:.1%}, "
+                         f"{self.local_disagreement_ub:.1%}]")
             if (floor := (self.policy or {}).get("confidence_floor")) is not None:
                 L.append(f"  disagreeing: a different label, or the teacher less confident than {floor:.2f}")
             L.append("  note: agreement with the teacher is not accuracy.")
@@ -216,15 +224,26 @@ class Status:
             L.append(line)
         if self.policy:
             p = self.policy
-            L.append(f"Policy: conf>={p['conf_threshold']:.3f} ood<={p['ood_threshold']:.3f}  "
-                     f"expected coverage {p['expected_coverage']:.1%}  disagreement bound {p['disagreement_ub']:.2%}"
-                     " of requests")
+            if p["conf_threshold"] is None:
+                L.append(f"Policy: no confidence threshold meets the {100 * self.target_agreement:g}% target on "
+                         f"{p['n_calib']:,} calibration rows: every request goes to the teacher until a student that "
+                         "meets it passes shadow")
+            else:
+                L.append(f"Policy: conf>={p['conf_threshold']:.3f} ood<={p['ood_threshold']:.3f}  expected coverage "
+                         f"{p['expected_coverage']:.1%}  disagreement bound {p['disagreement_ub']:.2%} of requests")
+            if p["budget"] > (1 - self.target_agreement) * (1 + 1e-9):
+                L.append("  picked for a looser target: every request goes to the teacher until the next maintenance "
+                         "pass picks the threshold again")
             if p.get("deferred_labels"):
                 L.append(f"  rare classes, always sent to the teacher: {', '.join(map(_inert, p['deferred_labels']))}")
             if p.get("confidence_floor") != self.confidence_floor:
                 L.append(f"  calibrated for confidence floor {_floor_text(p.get('confidence_floor'))}, not the task's "
                          f"{_floor_text(self.confidence_floor)}: a student calibrated for it takes over once it passes "
                          "shadow")
+            if tuple(p.get("cutoffs") or ()) != tuple(self.cutoffs or ()):
+                was, now = (", ".join(f"{c:g}" for c in cuts or ()) for cuts in (p.get("cutoffs"), self.cutoffs))
+                L.append(f"  calibrated for cut-off {was}, not the task's {now}: every request goes to the teacher "
+                         "until a student calibrated for it passes shadow")
         for e in self.events[-5:] if events else []:
             L.append(f"  event: {_inert(e['kind'])} "
                      + " ".join(f"{_inert(k)}={_inert(round(v, 4) if isinstance(v, float) else v)}"
@@ -393,6 +412,20 @@ class Jevstiller:
         if cleared:
             self.store.event("fallback_cleared", mode=mode)
 
+    def set_target(self, target_agreement: float) -> None:
+        """Change the task's target agreement. The next maintenance pass picks the production version's confidence
+        threshold again for it, on the calibration rows, with no retrain (`Config.training="manual"`: when `maintain()`
+        is called). Until then a version checked against a looser target answers nothing. If no threshold meets the
+        new target, everything goes to the teacher until a version that meets it has trained and passed shadow. A
+        candidate still in training or in shadow for the old target is dropped, and another trains."""
+        with self._state:
+            previous = self.task.target_agreement
+            if target_agreement == previous:
+                return
+            self.task = replace(self.task, target_agreement=target_agreement)
+        self.store.event("target", previous=previous, current=target_agreement)
+        self._kick()
+
     def set_confidence_floor(self, floor: float | None) -> None:
         """Change the task's confidence floor (Task.confidence_floor; None or 0: none). A student calibrated for
         the new floor trains at once and takes over once it passes shadow. Until then the production version
@@ -429,6 +462,24 @@ class Jevstiller:
         return (bundle is not None and bundle.policy.confidence_floor == self.task.confidence_floor
                 and tuple(bundle.policy.cutoffs or ()) == tuple(self.task.cutoffs or ()))
 
+    def _fit_level(self) -> tuple[float, float]:
+        """The disagreement budget and the delta that routing policies are fitted at under the current settings."""
+        return self.task.budget * (1 - self.cfg.fit_headroom), 1 - self.cfg.confidence
+
+    def _on_target(self, policy: RoutingPolicy) -> bool:
+        """The policy's threshold was picked for the current target agreement and confidence."""
+        budget, delta = self._fit_level()
+        return math.isclose(policy.budget, budget, rel_tol=1e-9) and math.isclose(policy.delta, delta, rel_tol=1e-9)
+
+    def _may_answer(self, bundle: Bundle | None) -> bool:
+        """The version may answer requests now: it has a threshold, one checked against a target and a confidence at
+        least as strict as the current ones, and, for a yes/no task, against the current cut-offs."""
+        if bundle is None or not bundle.policy.usable:
+            return False
+        p, slack = bundle.policy, 1 + 1e-9
+        return (p.budget <= self.task.budget * slack and p.delta <= (1 - self.cfg.confidence) * slack
+                and (not self._noul or self._calibrated(bundle)))
+
     @property
     def audit_rate(self) -> float:
         r = self.cfg.audit_rate
@@ -440,9 +491,10 @@ class Jevstiller:
 
     @property
     def mode(self) -> str:
+        """"cascade" while the student answers requests, else "teacher_only"."""
         if self.cfg.mode == "teacher_only" or self.forced_fallback:
             return "teacher_only"
-        return "cascade" if self._prod else "teacher_only"
+        return "cascade" if self._may_answer(self._prod) else "teacher_only"
 
     # ---- inference --------------------------------------------------------------
     def _run(self, b: Bundle, X: np.ndarray):
@@ -501,10 +553,9 @@ class Jevstiller:
         with self._state:                                   # one consistent snapshot of the routing state
             mode, prod, shadow, audit_rate = self.mode, self._prod, self._shadow, self.audit_rate
             draws = self.rng.random(n)
-        if self._noul:                                      # a version checked against other cut-offs answers
-            if prod is not None and not self._calibrated(prod):     # nothing, and isn't audited as if it had
-                prod, mode = None, "teacher_only"
-            if shadow is not None and not self._calibrated(shadow):
+            if not self._may_answer(prod):                  # checked against a looser target or other cut-offs: it
+                prod = None                                 # answers nothing, and isn't audited as if it had
+            if self._noul and not self._calibrated(shadow):
                 shadow = None
         P = conf = ood = pred = None
         if prod is not None:
@@ -697,6 +748,9 @@ class Jevstiller:
                     log.exception("task %s: deleting old student versions failed", self.task.name)
             if self._pending is not None and self._pending[0].done():
                 self._finish_train()
+            if (self._prod is not None and self.cfg.mode != "teacher_only" and not self.forced_fallback
+                    and not self._on_target(self._prod.policy)):
+                self._recalibrate()
             if self._shadow is not None:
                 self._judge_shadow()
             if self._shadow is None and self._pending is None and self._should_train():
@@ -709,6 +763,32 @@ class Jevstiller:
                 if due:
                     self._check_drift()
             self._prune_rows()
+
+    def _recalibrate(self) -> None:
+        """Pick production's confidence threshold again for the current target. Holds `_maint`."""
+        prod, (budget, delta) = self._prod, self._fit_level()
+        Xc, Yc, yc, _, cc = self.store.calib_set(self.task.version, self.encoder.id, self.labels, self.encoder.dim,
+                                                 self._teacher_model, self._since_id, self.cfg.max_calib_samples,
+                                                 with_confidence=True)
+        policy = refit_policy(prod.student, prod.ood, prod.policy, Xc, yc, budget=budget, delta=delta,
+                              labels=self.labels, yc_conf=cc, Yc=Yc, threads=self.cfg.train_threads)
+        detail = {}
+        if not policy.usable:
+            if self._may_answer(prod):                   # picked for a stricter target: it meets this one too
+                policy = replace(prod.policy, budget=budget, delta=delta)
+            else:
+                detail["reason"] = "no threshold satisfies the budget"
+            with self._state:
+                self._retrain_requested = True
+        try:
+            self.registry.set_policy(prod.name, policy)
+        except OSError:                                  # in memory only: after a restart it is picked again
+            log.exception("task %s: saving the routing policy of %s failed", self.task.name, prod.name)
+        with self._state:
+            self._prod = replace(prod, policy=policy)
+        self.store.event("recalibrated", version=prod.name, n_calib=len(Xc),
+                         expected_coverage=round(policy.expected_coverage, 4),
+                         disagreement_ub=round(policy.disagreement_ub, 4), **detail)
 
     PRUNE_EVERY_ROWS = 5_000        # delete old rows every this many new rows (every pass while a backlog remains)
 
@@ -854,12 +934,14 @@ class Jevstiller:
             lineage, since, floor = self._teacher_model, self._since_id, self.task.confidence_floor
             cutoffs = self.task.cutoffs
         # production is compared on the same calibration rows, unless it was trained on other data or calibrated
-        # for another confidence floor: then the comparison isn't fair
-        prod = self._prod if self._current(self._prod) and self._calibrated(self._prod) else None
+        # for another confidence floor or target: then the comparison isn't fair
+        prod = self._prod if (self._current(self._prod) and self._calibrated(self._prod)
+                              and self._on_target(self._prod.policy)) else None
+        budget, delta = self._fit_level()
         staged = self.registry.staging_dir()
         job = FitJob(store_path=str(self.store.path), task_version=tv, encoder_id=eid, labels=self.labels,
                      dim=self.encoder.dim, out_dir=str(staged),
-                     fit=dict(budget=self.task.budget * (1 - self.cfg.fit_headroom), delta=1 - self.cfg.confidence,
+                     fit=dict(budget=budget, delta=delta,
                               ood_quantile=self.cfg.ood_quantile, ood_k=self.cfg.ood_k,
                               epochs=self.cfg.student_epochs, l2=self.cfg.student_l2,
                               patience=self.cfg.student_patience, seed=self.cfg.seed,
@@ -914,13 +996,14 @@ class Jevstiller:
             return TrainReport(None, res.n_train, res.n_calib, res.policy, float("nan"), res.calib_agreement,
                                False, "teacher changed during training" if self._teacher_model != lineage
                                else "drift during training")
-        if (res.policy.confidence_floor != self.task.confidence_floor      # the floor or cut-offs changed meanwhile
-                or tuple(res.policy.cutoffs or ()) != tuple(self.task.cutoffs or ())):
+        if (res.policy.confidence_floor != self.task.confidence_floor      # one of these changed meanwhile
+                or tuple(res.policy.cutoffs or ()) != tuple(self.task.cutoffs or ())
+                or not self._on_target(res.policy)):
             shutil.rmtree(staged, ignore_errors=True)
             with self._state:
                 self._retrain_requested = True
             return TrainReport(None, res.n_train, res.n_calib, res.policy, float("nan"), res.calib_agreement,
-                               False, "confidence floor or cut-offs changed during training")
+                               False, "target, confidence floor or cut-offs changed during training")
         policy, fit = res.policy, res.fit
         meta = {"n_train": res.n_train, "n_calib": res.n_calib, "train_loss": fit["loss"], "epochs": fit["epochs"],
                 "prod_calib_coverage": res.prod_calib_coverage,
@@ -950,13 +1033,13 @@ class Jevstiller:
     def _judge_shadow(self) -> None:
         sh = self._shadow
         current = self._current(sh)
-        if not current or not self._calibrated(sh):
+        if not current or not self._calibrated(sh) or not self._on_target(sh.policy):
             self.registry.set_state(sh.name, "rejected")
             with self._state:
                 self._shadow = None
-                self._retrain_requested = self._retrain_requested or current   # only its floor is stale: retrain
+                self._retrain_requested = self._retrain_requested or current   # only its settings are stale: retrain
             if current:
-                reason = "calibrated for another confidence floor"
+                reason = "calibrated for another " + ("target" if self._calibrated(sh) else "confidence floor")
             elif sh.meta.get("teacher_model") not in (None, self._teacher_model):
                 reason = "trained on another teacher model"
             else:
@@ -1005,21 +1088,27 @@ class Jevstiller:
                 self._shadow = None
             self.store.event("rejected", reason="shadow evaluation", **detail)
 
-    def _audit_stats(self, prod: Bundle):
-        """System agreement on the recent audit window: the audit rows served while `prod` was in production,
-        scored as they were served. Re-scoring them with `prod` itself measured it on rows it had since been
-        trained on (audit rows are training data), which overstated agreement (security audit run 3).
-        Disagreeing counts as in calibration: a different label, or a teacher less confident than the confidence
-        floor `prod` was calibrated for (and reports)."""
+    def _audit_counts(self, prod: Bundle) -> tuple[int, int, int]:
+        """The recent audit window: rows, how many the student would have answered on its own, and how many of those
+        disagree. These are the audit rows served while `prod` was in production, scored as they were served.
+        Re-scoring them with `prod` itself measured it on rows it had since been trained on (audit rows are training
+        data), which overstated agreement (security audit run 3). Disagreeing counts as in calibration: a different
+        label, or a teacher less confident than the confidence floor `prod` was calibrated for (and reports)."""
         s_lab, conf, ood, t_lab, t_conf = self.store.audit_served(self.task.version, prod.name, self.cfg.drift_window,
                                                                   self._teacher_model, self._since_id)
-        N = len(t_lab)
-        if N == 0:
-            return 0, None, None, None
         acc = prod.policy.accepts(conf, ood, s_lab)
-        k = int((acc & _disagrees(s_lab, t_lab, t_conf, prod.policy)).sum())
+        return len(t_lab), int(acc.sum()), int((acc & _disagrees(s_lab, t_lab, t_conf, prod.policy)).sum())
+
+    def _rate(self, k: int, n: int):
+        """k / n with its lower and upper confidence bound; three Nones when n is 0."""
         d = 1 - self.cfg.confidence
-        return N, 1 - k / N, 1 - clopper_pearson_upper(k, N, d), 1 - clopper_pearson_lower(k, N, d)
+        return (k / n, clopper_pearson_lower(k, n, d), clopper_pearson_upper(k, n, d)) if n else (None, None, None)
+
+    def _audit_stats(self, prod: Bundle):
+        """Rows in the recent audit window, and the system agreement on them with its lower and upper bound."""
+        N, _, k = self._audit_counts(prod)
+        rate, lb, ub = self._rate(k, N)
+        return (N, 1 - rate, 1 - ub, 1 - lb) if N else (0, None, None, None)
 
     def _check_drift(self) -> None:
         """Two-step ladder on the audit channel's system agreement A.
@@ -1087,25 +1176,28 @@ class Jevstiller:
         tot = c["total"] or 1
         avoided = sb.get("student", 0)
         avg_cost = (c["teacher_cost_usd"] / c["teacher_calls"]) if c["teacher_calls"] else 0.0
-        N = a = lb = ub = None
         with self._state:
             prod, shadow, mode, audit_rate = self._prod, self._shadow, self.mode, self.audit_rate
             teacher_errors = self._teacher_errors
-        if prod is not None:
-            N, a, lb, ub = self._audit_stats(prod)
+        N, n_local, k = self._audit_counts(prod) if prod is not None else (0, 0, 0)
+        rate, lb, ub = self._rate(k, N)                          # disagreeing, of every audited request
+        local, local_lb, local_ub = self._rate(k, n_local)       # ... and of those the student would have answered
         return Status(
             task=self.task.name, task_version=self.task.version, mode=mode, audit_rate=audit_rate,
             production=prod.name if prod else None, shadow=shadow.name if shadow else None,
             requests=c["total"], served_by_student=sb.get("student", 0), served_by_teacher=sb.get("teacher", 0),
             channels=c["channel"], student_share=sb.get("student", 0) / tot, teacher_share=sb.get("teacher", 0) / tot,
-            audit_n=N or 0, audit_agreement=a, audit_agreement_lb=lb, audit_agreement_ub=ub,
+            audit_n=N, audit_agreement=1 - rate if N else None, audit_agreement_lb=1 - ub if N else None,
+            audit_agreement_ub=1 - lb if N else None,
             target_agreement=self.task.target_agreement,
             teacher_calls=c["teacher_calls"], teacher_calls_avoided=avoided, teacher_cost_usd=c["teacher_cost_usd"],
             teacher_cost_avoided_usd=avoided * avg_cost, labelled_train=c["labelled_train"],
             labelled_calib=c["labelled_calib"], policy=prod.policy.__dict__ if prod else None,
             events=self.store.events(), teacher_errors=teacher_errors, teacher_model=lineage,
             readiness=None if self._current(prod) else self._readiness(c),
-            confidence_floor=self.task.confidence_floor, kind=self.task.kind, cutoffs=self.task.cutoffs)
+            confidence_floor=self.task.confidence_floor, kind=self.task.kind, cutoffs=self.task.cutoffs,
+            audit_local_n=n_local, local_disagreement=local, local_disagreement_lb=local_lb,
+            local_disagreement_ub=local_ub)
 
     def versions(self) -> list[dict]:
         """Every student version with its state (candidate, shadow, production, superseded, rejected, rolled_back);

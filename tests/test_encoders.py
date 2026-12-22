@@ -1,5 +1,6 @@
 """The text encoders batch texts of similar length together, so each batch pads only to its own longest text, and
 return the embeddings in the caller's order: the same as encoding each text alone."""
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -7,7 +8,7 @@ import pytest
 from tokenizers import Tokenizer, models, pre_tokenizers
 
 from jevstiller.encoders._hf import length_batches
-from jevstiller.encoders._onnx import OnnxEncoder
+from jevstiller.encoders._onnx import OnnxEncoder, batch_tokenizer
 
 WORDS = [f"w{i}" for i in range(40)]
 
@@ -33,6 +34,12 @@ class FakeSession:
         self.table = np.random.default_rng(1).normal(size=(vocab_size, dim)).astype(np.float32)
         self.shapes = []
 
+    def get_inputs(self):
+        return [SimpleNamespace(name="input_ids"), SimpleNamespace(name="attention_mask")]
+
+    def get_outputs(self):
+        return [SimpleNamespace(name="last_hidden_state")]
+
     def run(self, names, feed):
         ids, mask = feed["input_ids"], feed["attention_mask"]
         self.shapes.append(ids.shape)
@@ -41,14 +48,18 @@ class FakeSession:
         return [h]
 
 
-def fake_onnx(pooling: str) -> OnnxEncoder:
-    vocab = {"[PAD]": 0, "[UNK]": 1} | {w: i + 2 for i, w in enumerate(WORDS)}
-    tok = Tokenizer(models.WordLevel(vocab, unk_token="[UNK]"))
+VOCAB = {"[PAD]": 0, "[UNK]": 1} | {w: i + 2 for i, w in enumerate(WORDS)}
+
+
+def word_tokenizer() -> Tokenizer:
+    tok = Tokenizer(models.WordLevel(VOCAB, unk_token="[UNK]"))
     tok.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
-    tok.enable_truncation(256)
-    tok.enable_padding()
+    return tok
+
+
+def fake_onnx(pooling: str) -> OnnxEncoder:
     enc = OnnxEncoder.__new__(OnnxEncoder)          # no download: the tokenizer is real, the model a stand-in
-    enc.tok, enc.sess = tok, FakeSession(len(vocab))
+    enc.tok, enc.sess = batch_tokenizer(word_tokenizer(), 256), FakeSession(len(VOCAB))
     enc.pooling, enc.batch_size, enc.max_length = pooling, 8, 256
     enc.input_names, enc.output_name = ["input_ids", "attention_mask"], "last_hidden_state"
     return enc
@@ -74,6 +85,21 @@ def test_onnx_encoder_takes_an_empty_call():
     assert enc.encode([]).shape == (0, 8)
 
 
+def test_onnx_encoder_loads_its_tokenizer_file(tmp_path, monkeypatch):
+    """The constructor, with whichever tokenizers is installed. 1.0.0 (2026-12-15) removed the methods it called, so
+    after a fresh `pip install` of 0.6.3 the proxy stopped at startup."""
+    ort = pytest.importorskip("onnxruntime")
+    word_tokenizer().save(str(tmp_path / "tokenizer.json"))
+    (tmp_path / "model.onnx").write_bytes(b"a stand-in")
+    session = FakeSession(len(VOCAB))
+    monkeypatch.setattr("jevstiller.encoders._hub.hub_file", lambda repo, file: str(tmp_path / Path(file).name))
+    monkeypatch.setattr(ort, "InferenceSession", lambda *args, **kwargs: session)
+    enc = OnnxEncoder("some/model", device="cpu")
+    assert enc.dim == 8
+    enc.encode([" ".join(["w1"] * 300), "w2 w3"])
+    assert session.shapes[-1] == (2, 256)            # the long text is cut at 256 tokens, the short one padded to it
+
+
 def test_torch_encoder_returns_the_callers_order():
     torch = pytest.importorskip("torch")
     transformers = pytest.importorskip("transformers")
@@ -88,7 +114,7 @@ def test_torch_encoder_returns_the_callers_order():
 
     enc = TorchEncoder.__new__(TorchEncoder)
     enc.torch, enc.model, enc.device, enc.dim = torch, model, "cpu", 8
-    enc.tok = transformers.PreTrainedTokenizerFast(tokenizer_object=onnx.tok, pad_token="[PAD]")
+    enc.tok = transformers.PreTrainedTokenizerFast(tokenizer_object=word_tokenizer(), pad_token="[PAD]")
     enc.pooling, enc.batch_size, enc.max_length = "cls", 8, 256
     texts = mixed_texts()
     np.testing.assert_allclose(enc.encode(texts), np.concatenate([enc.encode([t]) for t in texts]), rtol=0, atol=1e-5)

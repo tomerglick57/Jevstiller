@@ -1,5 +1,6 @@
 """Yes/no (`noul`) questions: the task kind, the cut-off contract in the engine, the manager and the proxy."""
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -11,6 +12,7 @@ from test_proxy import GOOD, client, serve
 
 from jevstiller import Admission, Config, HashEncoder, Jevstiller, SyntheticTeacher, SyntheticWorld, Task, TaskManager
 from jevstiller._manager import task_key
+from jevstiller._status_page import _state
 from jevstiller._task import check_cutoffs, noul_labels, noul_scores
 from jevstiller.server import KeyRegistry, ProxySettings, create_app
 
@@ -140,11 +142,16 @@ def test_changing_the_cutoff_stops_local_answers_until_a_student_is_calibrated_f
     after = js.classify_batch([t for t, _ in world.sample(300)])
     assert all(r.source == "teacher" for r in after)                 # checked against 0.5, so it answers nothing
     assert all(r.label == ("true" if r.probs["true"] >= 0.8 else "false") for r in after)
+    st = js.status()                                                 # and both reports say why
+    assert st.mode == "teacher_only" and "calibrated for cut-off 0.5, not the task's 0.8" in st.report()
+    assert "cut-off changed" in _state(SimpleNamespace(mode=None), st)
     for _ in range(12):
         js.maintain()
         js.classify_batch([t for t, _ in world.sample(200)])
     st = js.status()
     assert st.policy and st.policy["cutoffs"] == [0.8], st.report()
+    assert st.mode == "cascade" and "not the task's" not in st.report()
+    assert "answering" in _state(SimpleNamespace(mode=None), st)
     assert any(r.source != "teacher" for r in js.classify_batch([t for t, _ in world.sample(300)]))
     with pytest.raises(ValueError):
         Jevstiller(Task("c", "x", ["a", "b"]), teacher, tmp_path / "c", encoder=HashEncoder(dim=64)).set_cutoffs(0.5)

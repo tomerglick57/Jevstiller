@@ -1,6 +1,6 @@
 """Replay a yes/no (`noul`) task through the loop, with Jev's recorded probabilities as the teacher.
 
-    python3 experiments/noul_replay.py --task sports [--cutoffs 0.5] [--target 0.98]
+    python3 experiments/noul_replay.py --task sports [--cutoffs 0.5] [--target 0.98] [--embeddings DIR]
 
 The stream goes through `Jevstiller` exactly as a proxy task would see it (bootstrap, training, shadow,
 promotion, audit), with experiments/cache/noul_<task>.jsonl standing in for Jev (record_noul.py; no API key).
@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "experiments"))
 from noul_tasks import NOUL_TASKS, rows_for  # noqa: E402
+from run import TextEmbeddings  # noqa: E402
 
 from jevstiller import Config, Jevstiller, Task, load_encoder  # noqa: E402
 from jevstiller._task import noul_labels  # noqa: E402
@@ -55,6 +56,7 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=50)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--encoder", default="small")
+    ap.add_argument("--embeddings", default=None, help="precomputed text embeddings (embed_cache.py), as for run.py")
     a = ap.parse_args()
     cutoffs = tuple(float(x) for x in a.cutoffs.split(","))
     spec = NOUL_TASKS[a.task]
@@ -71,7 +73,9 @@ def main() -> None:
     out = ROOT / "experiments" / "results" / f"noul-replay-{a.task}-c{tag}"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    enc = load_encoder(a.encoder, backend="onnx", device="cpu")
+    cache = ROOT / "experiments" / "cache" / f"{spec['dataset']}.jsonl"
+    enc = (TextEmbeddings(Path(a.embeddings), spec["dataset"], cache) if a.embeddings
+           else load_encoder(a.encoder, backend="onnx", device="cpu"))
     js = Jevstiller(task, RecordedNoul(rec), out / "state", encoder=enc, config=Config(seed=a.seed, training="inline"))
     t0 = time.perf_counter()
     first_local = None

@@ -1,7 +1,7 @@
 """Tables of the image benchmark's replays (experiments/README.md, "Images").
 
     for d in crack food101 rvl_cdip; do for e in clip-b32 siglip-b16 dinov2-s; do
-        python3 experiments/run.py --dataset img_$d --teacher oracle --encoder $e --tag img; done; done
+        python3 experiments/run.py --dataset img_$d --teacher oracle --encoder $e --early --tag img; done; done
     python3 experiments/image_bench.py
 
 Step 2's rows come from the replays against Jev's answers (`--teacher jev`, or `--teacher cached` from the

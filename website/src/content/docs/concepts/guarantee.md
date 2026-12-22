@@ -22,7 +22,9 @@ P(the student answers and disagrees) ≤ β          over all requests
 ```
 
 A student that disagrees with Jev 5% of the time on what it answers can still take 40% of traffic under a 2%
-budget: 0.40 × 5% = 2%.
+budget: 0.40 × 5% = 2%. If a differing local answer costs you more than a forwarded request, watch that number too:
+the [status report](/proxy/operations/#reading-a-status-report) shows how often the student's own answers differ,
+next to the agreement over all requests.
 
 ## How the threshold is chosen
 
@@ -53,6 +55,10 @@ Two margins on top:
 
 The student's confidence never has to be a true probability. It only has to *rank* inputs so that low-confidence
 ones disagree more often.
+
+**Changing the target** needs no new student, only a new threshold, so it applies at once: the threshold is picked
+again on the calibration rows, for the new budget. After a raise, the student answers nothing until that is done. If
+no threshold meets the new target, every request goes to Jev until a newly trained student does.
 
 ## If your code acts on `confidence`
 

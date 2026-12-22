@@ -11,7 +11,7 @@ Every knob, where it lives, and its default. There are four layers:
 | Proxy | `jevstiller.server.ProxySettings` | the HTTP proxy: upstream, keys, tenancy |
 | Server | `jevstiller serve`: TOML file, `JEVSTILLER_*` env vars, flags | builds the three above |
 
-A task's target is `Task.target_agreement` (default 0.98). The disagreement budget is `β = 1 − target_agreement`.
+A task's target is `Task.target_agreement` (default 0.98). The disagreement budget is `β = 1 − target_agreement`. It can be changed while the task runs, and applies at once, without a retrain ([operations](operations.md#changing-the-target)).
 
 **`Task.confidence_floor`** (default none) is for callers who treat a Jev answer below some confidence as unsure: they send it to review, or to another model. Without a floor, only the label counts, and a local answer can be confident where Jev would have been unsure ([compatibility](compatibility.md)). With a floor:
 
@@ -55,7 +55,7 @@ The price is coverage. On the five benchmark datasets it was 4–12 points at a 
 | Field | Default | Meaning |
 |---|---|---|
 | `min_train_samples` | `1000` | Teacher-labelled training rows before the first student. |
-| `min_samples_per_class` | `50` | Teacher-labelled training rows a class needs before the student may answer it (see `rare_classes`). About 80% of the teacher's answers go to training (`calib_fraction`), so a class needs about 62 of them: with N equally common classes, roughly 62 × N requests before most of them can be answered locally (~1,000 for 16 classes, ~6,300 for 101), and longer for the rarer classes. Lower values answer sooner but less reliably: through the proxy, Food-101's 101 dishes reached 27% local over the last 1,000 of 6,444 requests at 10, with the local answers agreeing 96% with Jev, against 3.6% at 50 ([experiments](https://github.com/tomerglick57/Jevstiller/blob/main/experiments/README.md)). |
+| `min_samples_per_class` | `5` | Teacher-labelled training rows a class needs before the student may answer it (see `rare_classes`). About 80% of the teacher's answers go to training (`calib_fraction`), so a class needs about 6 of them. The agreement bound holds at any value, because it counts every request, whatever its class. It doesn't hold for each class on its own: raise this if a wrong answer on a rare class costs more than one on a common class. Until 0.6.3 the default was 50, which kept questions with many classes from being answered locally for thousands of requests, and what was answered differed from Jev more often, not less ([benchmarks](benchmarks.md#the-per-class-minimum)). |
 | `rare_classes` | `"defer"` | `defer`: train as soon as the other thresholds are met; the policy never lets the student answer a class that is still below `min_samples_per_class` (`routing_reason="rare_class"`), so those requests keep going to the teacher. `wait`: no first student until every class has enough samples; a label the teacher never uses then blocks the task for good (CLINC150 in the benchmark). |
 | `min_new_samples` | `2000` | New teacher answers since the last training before a retrain. Requests the student answered don't count: they give a retrain nothing new to learn. |
 | `keep_versions` | `3` | Finished student versions (superseded, rejected, rolled back) that keep their files, per state. Older ones are deleted and stay listed as `deleted`. Production, shadow and candidates are always kept. Rollback goes back at most this many versions. |

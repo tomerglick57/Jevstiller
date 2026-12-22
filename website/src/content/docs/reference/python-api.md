@@ -74,9 +74,10 @@ the teacher's answers and returns the results. Always call `complete`, even when
 
 | method | does |
 |---|---|
-| `status()` | a `Status` with counts, shares, audit agreement and its bounds, cost, policy, readiness and recent events. `status().report()` gives the text report. |
+| `status()` | a `Status` with counts, shares, audit agreement and its bounds, how often the student's own answers differ from the teacher's (`local_disagreement`), cost, policy, readiness and recent events. `status().report()` gives the text report. |
 | `versions()` | every student version and its state: `candidate`, `shadow`, `production`, `superseded`, `rejected`, `rolled_back`. `deleted` marks versions whose files are gone (past `Config.keep_versions`) |
 | `set_mode(mode)` | `"auto"` (default), `"teacher_only"`, or `"cascade"` |
+| `set_target(target_agreement)` | change the task's target. No retrain: production's confidence threshold is picked again for it. After a raise, nothing is answered locally until then |
 | `set_confidence_floor(floor)` | change the task's confidence floor. A student calibrated for it trains at once and takes over after shadow; until then production serves as it was calibrated |
 | `train_now()` | train a candidate now and wait for it; returns a `TrainReport` |
 | `maintain()` / `drain()` | run one maintenance pass (with `Config(training="manual")`) / wait for background work |

@@ -10,6 +10,19 @@ import numpy as np
 from ._hf import default_pooling, length_batches
 
 
+def batch_tokenizer(tok, max_length: int):
+    """A `tokenizers.Tokenizer`, set up to encode batches: each text cut at `max_length` tokens, each batch padded to
+    its longest. tokenizers 1.0 replaced the `enable_*` methods with settings and encodes with a compiled copy; the
+    token ids are the same as before (checked on every benchmark text), so stored embeddings and students stay valid."""
+    if hasattr(tok, "enable_truncation"):                    # tokenizers 0.x
+        tok.enable_truncation(max_length)
+        tok.enable_padding()
+        return tok
+    from tokenizers import Padding, Truncation
+    tok.truncation, tok.padding = Truncation(max_length), Padding()
+    return tok.compile()
+
+
 class OnnxEncoder:
     def __init__(self, repo: str = "Xenova/bge-small-en-v1.5", file: str = "onnx/model.onnx",
                  device: str = "auto", pooling: str | None = None, max_length: int = 256,
@@ -27,9 +40,7 @@ class OnnxEncoder:
                 hub_file(repo, extra)
             except Exception:
                 pass
-        self.tok = Tokenizer.from_file(hub_file(repo, "tokenizer.json"))
-        self.tok.enable_truncation(max_length)
-        self.tok.enable_padding()
+        self.tok = batch_tokenizer(Tokenizer.from_file(hub_file(repo, "tokenizer.json")), max_length)
         avail = ort.get_available_providers()
         cpu = ["CPUExecutionProvider"]
         want = ["CUDAExecutionProvider", *cpu] if device in ("auto", "cuda") else cpu

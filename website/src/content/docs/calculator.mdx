@@ -15,7 +15,7 @@ Jev costs [$0.042 per million input tokens](/guides/cut-jev-cost/) and answers i
 - **Answered locally** is the task's held-out coverage from the benchmark, times 98%: a random 2% of all traffic always goes to Jev as the audit that keeps the bound honest.
 - **With Jevstiller** is the same bill times the share that still reaches Jev. Jevstiller itself is free (Apache-2.0) and runs on one CPU container next to your services; that machine is the cost it adds.
 - **Time waiting** is the per-request median summed over a day: 300 ms for an answer from Jev, 16 ms for a local one, and 316 ms for a request the local model passes on, since it is encoded first.
-- **Warm-up** is 1,000 Jev answers to train the first model, 500 held out to calibrate the threshold, and 1,000 requests in shadow before it is promoted ([configuration reference](/reference/configuration/)).
+- **Warm-up** is about 3,500 requests: 2,500 until 500 of Jev's answers (one in five, at random) are held out to calibrate the threshold, the other 2,000 training the first model, and 1,000 in shadow before it is promoted ([configuration reference](/reference/configuration/)). In the benchmark's replays the first local answer came at request 3,400 to 3,800.
 
 Every constant is at the top of [the calculator's source](https://github.com/tomerglick57/Jevstiller/blob/main/website/src/components/SavingsCalculator.astro), each with where it comes from. The benchmark tables and the one-command reproduction are in [benchmarks](/project/benchmarks/).
 

@@ -42,7 +42,7 @@ def run(d: str, e: str) -> str:
     if result(d, e) is not None or not (DATA / d / f"emb-{e}.npz").exists():
         return f"skip {d} {e}"
     cmd = [sys.executable, str(ROOT / "experiments" / "run.py"), "--dataset", f"img_{d}", "--teacher", "cached",
-           "--only-cached", "--encoder", e, "--eval-size", "1000", "--tag", "cmp"]
+           "--only-cached", "--encoder", e, "--eval-size", "1000", "--early", "--tag", "cmp"]
     p = subprocess.run(cmd, capture_output=True, text=True)
     return f"{'done' if p.returncode == 0 else 'FAILED'} {d} {e}" + ("" if p.returncode == 0 else p.stderr[-300:])
 
