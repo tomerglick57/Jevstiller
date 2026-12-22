@@ -2,7 +2,7 @@
 // one dark version of each, so GitHub can pick the right one with <picture>:
 //   flow-{light,dark}.svg      the drop-in proxy: services -> Jevstiller -> local model / Jev
 //   loop-{light,dark}.svg      how it learns: router, audit, sample store, train, shadow, promote
-//   results-{light,dark}.svg   the Banking77 replay against live Jev (src/data/banking77-live.json)
+//   results-{light,dark}.svg   the Banking77 benchmark (src/data/banking77.json, written by experiments/bench.py)
 // Run: npm run media
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = join(root, 'docs', 'media');
-const data = JSON.parse(readFileSync(join(root, 'website', 'src', 'data', 'banking77-live.json'), 'utf8'));
+const data = JSON.parse(readFileSync(join(root, 'website', 'src', 'data', 'banking77.json'), 'utf8'));
 
 const THEMES = {
 	light: { ink: '#121c1b', ink2: '#435553', muted: '#748684', line: '#c9d6d4', grid: '#e6ecec', panel: '#f3f7f6', surface: '#ffffff',
@@ -132,8 +132,8 @@ function results(t) {
 	const agreePts = pts.filter((p) => p.agreement != null);
 	const agree = agreePts.map((p) => [x(p.messages), y2(p.agreement)]);
 	const lastA = agree.at(-1);
-	const firstStudent = pts.find((p) => p.student).messages;
-	const learnEnd = x((pts.filter((p) => !p.student).at(-1).messages + firstStudent) / 2);
+	const firstStudent = agreePts[0].messages;           // agreement is null until a student answers
+	const learnEnd = x((pts.filter((p) => p.agreement == null).at(-1).messages + firstStudent) / 2);
 	const parts = [
 		`<rect x="${x(0)}" y="${top1}" width="${(learnEnd - x(0)).toFixed(1)}" height="${bottom1 - top1}" fill="${t.ink}" opacity="0.04"/>`,
 		text(x(0) + 8, top1 + 16, 'learning', { size: 11, fill: t.muted }),

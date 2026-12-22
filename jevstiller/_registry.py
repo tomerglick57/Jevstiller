@@ -1,4 +1,5 @@
-"""Immutable student versions on disk + a pointer to production."""
+"""Student versions on disk + a pointer to production. A version's student never changes; its routing policy is
+replaced when the task's target does (`Registry.set_policy`)."""
 from __future__ import annotations
 
 import json
@@ -7,7 +8,7 @@ import shutil
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from ._calibrate import RoutingPolicy
@@ -199,6 +200,11 @@ class Registry:
         vdir = self._files(name)
         return Bundle(name, LinearStudent.load(vdir / "head.npz"), KnnOOD.load(vdir / "ood.npz"),
                       RoutingPolicy.load(vdir / "policy.json"), json.loads((vdir / "meta.json").read_text()))
+
+    def set_policy(self, name: str, policy: RoutingPolicy) -> None:
+        """Replace a version's routing policy. A crash leaves the old one or the new one."""
+        with self._lock:
+            atomic_write_text(self._files(name) / "policy.json", json.dumps(asdict(policy), indent=2))
 
     def set_state(self, name: str, state: str) -> None:
         if state not in STATES:

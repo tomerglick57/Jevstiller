@@ -188,22 +188,25 @@ jevstiller admin status <task key>
 </TabItem>
 </Tabs>
 
+The report looks like this (from a benchmark replay, shortened):
+
 ```text
-Task: 3f1c0a9e2b7d44e1a9c2   version 89a7438c2f7d   mode: cascade   audit rate 2%
-Production: student:v3   Shadow: -
-Requests: 11,083   student 69.8%   teacher 30.2%
-Agreement with teacher (audit, n=415): 99.40% [98.46%, 99.84%]   target 98%   OK
+Task: tweet_sentiment   version a81e8b9e649d   mode: cascade   audit rate 2%
+Production: student:v16   Shadow: -
+Requests: 57,899   student 17.8%   teacher 82.2%
+Agreement with teacher (audit, n=500): 99.40% [98.46%, 99.84%]   target 98%   OK
+  of the student's own answers (n=102), 2.9% differ from the teacher's [0.8%, 7.4%]
   note: agreement with the teacher is not accuracy.
 ```
 
 The agreement line shows the estimate, its confidence interval, and one of `OK`, `inconclusive` or `BROKEN`; see
-[the guarantee](/concepts/guarantee/). For dashboards, `GET /metrics` serves Prometheus metrics
+[the guarantee](/concepts/guarantee/). It counts every request. The line below it counts the local answers alone. For dashboards, `GET /metrics` serves Prometheus metrics
 ([Operations](/proxy/operations/)).
 
 <Aside title="Nothing answered locally yet?">
-That's expected for a while: a question needs 50 requests to become a task, and then enough answers per class
-(1,000 rows in all by default) for a first student. A question asked with different wording, classes or model is a
-different task. The status page shows how far each task is.
+That's expected for a while: a question needs 50 requests to become a task, about 2,500 of Jev's answers to train
+and calibrate a first student, and 1,000 more requests to check it in shadow (the defaults). A question asked with different
+wording, classes or model is a different task. The status page shows how far each task is.
 </Aside>
 
 ## As a Python library

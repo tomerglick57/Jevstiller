@@ -5,8 +5,8 @@ Replays a labelled dataset through Jevstiller with the labels hidden (DESIGN.md 
 `experiments/cache/<dataset>.jsonl` so a re-run is free.
 
 ```bash
-bash experiments/reproduce.sh                                                     # the README's Banking77 result from Jev's recorded answers (shipped, gzipped); no key
-bash experiments/bench.sh --no-record                                             # the five-task benchmark from recorded answers (release assets); no key, an hour or two
+bash experiments/reproduce.sh                                                     # one of the benchmark's Banking77 replays, from Jev's recorded answers (shipped, gzipped); no key
+JOBS=6 bash experiments/bench.sh --no-record                                      # the five-task benchmark from recorded answers (release assets); no key, a few hours
 python3 experiments/run.py --dataset banking77 --teacher jev --encoder base        # the real thing (needs TYPESAFE_API_KEY in .env)
 python3 experiments/run.py --dataset banking77 --teacher oracle --encoder base     # dry run: hidden labels as a perfect teacher
 python3 experiments/run.py --dataset synthetic --teacher synthetic --encoder hash  # no downloads, no GPU, ~1 min
@@ -15,12 +15,20 @@ python3 experiments/jev_profile.py --model jev-1.14.0 --fixtures-only           
 python3 experiments/run.py --dataset banking77 --teacher jev --jev-model jev-1.14.0 --encoder small --backend onnx --max-jev-calls 9000   # another Jev model, cached on its own
 python3 experiments/record_answers.py --dataset banking77                          # record Jev's answer for every message into the cache (~$0.35)
 python3 experiments/confidence_floor.py --dataset banking77                        # a caller's confidence check, with and without Task.confidence_floor (no key)
+python3 experiments/version_change.py                                              # students of Jev 1.13, compared with 1.14's answers (no key)
+python3 experiments/rare_labels.py                                                 # how many training rows a label needs before it is answered locally (no key)
 python3 experiments/shared_warmup.py --control                                     # a shared question warmed up by one caller who steers it (security audit run 5, finding 9; no key, no downloads)
 ```
 
-`bench.sh` runs, per task, `run.py --teacher cached` (the replay), `baselines.py` (four threshold rules on identical
-splits: soft or hard labels × the bound or a point estimate), then `target_curve.py` (coverage at other targets) and
-`bench.py --write`, which rebuilds the tables in docs/benchmarks.md and the README.
+`bench.sh` runs, per task, six replays (`run.py --teacher cached`, seeds 0–5), each followed by `target_curve.py`
+(coverage at other targets), and `baselines.py` (four threshold rules on identical splits: soft or hard labels × the
+bound or a point estimate). `bench.py --write` then rebuilds the tables in docs/benchmarks.md and the README, and the
+data of the results chart.
+
+`run.py` runs the loop with the product's defaults. Until 2026-12-22 it used lower thresholds of its own (500 training
+and 200 calibration rows, 1,000 new rows to retrain, 300 requests in shadow, 5 rows per class), so a first student
+came sooner than in the product. `--early` brings them back; it is what reproduces the results below and those in
+docs/benchmarks.md that say so.
 
 More options: `--backend onnx --device cpu` (CPU-only), `--ood-max-ref N` (size of the OOD reference, default 5,000),
 `--limit`, `--target`, `--audit`, `--min-*`. Replays train `inline` so results don't depend on thread timing.
@@ -39,11 +47,11 @@ No Jev call; about 15 minutes on one GPU, most of it embedding.
 ```bash
 python3 experiments/image_data.py fetch food101                                     # also rvl_cdip (4.6 GB), crack
 python3 experiments/image_embed.py --dataset food101 --encoder clip-b32              # needs PyTorch; GPU recommended
-python3 experiments/run.py --dataset img_food101 --teacher oracle --encoder clip-b32 --tag img
+python3 experiments/run.py --dataset img_food101 --teacher oracle --encoder clip-b32 --early --tag img
 python3 experiments/image_bench.py                                                  # the table below
 ```
 
-Target agreement 98%, 2,000 rows held out, `run.py`'s defaults otherwise (2026-10-17):
+Target agreement 98%, 2,000 rows held out, `run.py --early`'s thresholds (2026-10-17):
 
 | Dataset | Encoder | Classes | Stream | Labels before the first student | Coverage (held out) | Agreement (held out) | Student alone | Labels used in all | CPU ms/image |
 |---|---|---|---|---|---|---|---|---|---|
@@ -77,9 +85,9 @@ the whole dataset; every answer is cached, and `--max-jev-calls` is required. Im
 
 ```bash
 python3 experiments/image_jev.py --dataset crack --probe 3                          # 3 images: tokens per image, projected cost
-python3 experiments/run.py --dataset img_crack --teacher jev --encoder clip-b32 --eval-size 1000 --limit 3000 --max-jev-calls 4000 --tag img
-python3 experiments/run.py --dataset img_food101 --teacher jev --encoder siglip-b16 --eval-size 1000 --limit 10000 --max-jev-calls 11000 --tag img
-python3 experiments/run.py --dataset img_rvl_cdip --teacher jev --encoder siglip-b16 --eval-size 1000 --limit 10000 --max-jev-calls 11000 --tag img
+python3 experiments/run.py --dataset img_crack --teacher jev --encoder clip-b32 --eval-size 1000 --limit 3000 --max-jev-calls 4000 --early --tag img
+python3 experiments/run.py --dataset img_food101 --teacher jev --encoder siglip-b16 --eval-size 1000 --limit 10000 --max-jev-calls 11000 --early --tag img
+python3 experiments/run.py --dataset img_rvl_cdip --teacher jev --encoder siglip-b16 --eval-size 1000 --limit 10000 --max-jev-calls 11000 --early --tag img
 ```
 
 Without a key: the answers are a release asset. With the datasets and embeddings built as in step 1, the same
@@ -109,14 +117,14 @@ for f in img_crack-jev-1.14.0-s280 img_food101-jev-1.14.0-s280 img_rvl_cdip-jev-
 
 ## Images: through the proxy
 
-The product's own path: `jevstiller/encoders/_image.py` (SigLIP in ONNX), the proxy, its default settings, and a
-stand-in Jev that answers each image with Jev 1.14's recorded answer for it (step 2's cache), at Jev's measured 290 ms.
+The product's own path: `jevstiller/encoders/_image.py` (SigLIP in ONNX), the proxy, its settings of the time (a
+per-class minimum of 50; the default is 5 since 2026-12-22), and a stand-in Jev that answers each image with Jev
+1.14's recorded answer for it (step 2's cache), at Jev's measured 290 ms.
 
 ```bash
 python3 experiments/image_onnx.py --dataset food101             # the ONNX encoder against the PyTorch one, and CPU cost
-python3 experiments/image_proxy_replay.py --dataset food101 --encoder siglip --device cpu --concurrency 3
-python3 experiments/image_proxy_replay.py --dataset food101 --encoder siglip --device cpu --concurrency 3 --min-per-class 10
-python3 experiments/image_proxy_replay.py --dataset rvl_cdip --encoder auto --concurrency 3      # a GPU: so400m
+python3 experiments/image_proxy_replay.py --dataset food101 --encoder siglip --device cpu --concurrency 3 --min-per-class 50     # and 10
+python3 experiments/image_proxy_replay.py --dataset rvl_cdip --encoder auto --concurrency 3 --min-per-class 50      # a GPU: so400m
 ```
 
 - **The encoder:** ONNX SigLIP matches the PyTorch model step 2 used (cosine 0.99999 on 300 images), so step 2's
@@ -126,11 +134,11 @@ python3 experiments/image_proxy_replay.py --dataset rvl_cdip --encoder auto --co
 
 | `min_samples_per_class` | First local answer | Local share, all | Local share, last 1,000 | Agreement of local answers | Local p50 |
 |---|---:|---:|---:|---:|---:|
-| 50 (default) | request 4,438 | 0.9% | 3% | 70% (60 answers) | 100 ms |
+| 50 (default until 0.6.3) | request 4,438 | 0.9% | 3% | 70% (60 answers) | 100 ms |
 | 10 | request 4,117 | 8.4% | 23% | 98.0% | 103 ms |
 
   Requests Jev answered took ~390 ms: Jev's 290 ms, plus the image's encoding, which is done before forwarding.
-  With the default, the first student defers every class with fewer than 50 examples, so on 101 classes it
+  At 50, the first student defers every class with fewer than 50 examples, so on 101 classes it
   answers almost nothing for thousands of requests. The guarantee covers all requests: 18 local disagreements in 6,444
   are 0.3%, inside the 2% budget, even though they are 30% of the few local answers. 425 requests went to Jev
   unrecorded while the image encoder was busy (`overloaded`).
@@ -139,16 +147,33 @@ python3 experiments/image_proxy_replay.py --dataset rvl_cdip --encoder auto --co
 
 | Question | `min_samples_per_class` | First local answer | Local share, all | Local share, last 1,000 | Agreement of local answers | Local p50 |
 |---|---|---:|---:|---:|---:|---:|
-| 101 dishes (6,444 photos) | 50 (default) | request 4,390 | 1.0% | 3.6% | 76% (66 answers) | 41 ms |
+| 101 dishes (6,444 photos) | 50 (default until 0.6.3) | request 4,390 | 1.0% | 3.6% | 76% (66 answers) | 41 ms |
 | 101 dishes | 10 | request 3,764 | 10.9% | 26.6% | 96.2% (705 answers) | 42 ms |
-| 16 document types (8,559 pages) | 50 (default) | request 3,661 | 21.0% | 38.2% | 97.9% (1,795 answers) | 54 ms |
+| 16 document types (8,559 pages) | 50 (default until 0.6.3) | request 3,661 | 21.0% | 38.2% | 97.9% (1,795 answers) | 54 ms |
 | 16 document types | 10 | request 3,655 | 18.9% | 35.9% | 98.1% (1,621 answers) | 53 ms |
 
   Requests Jev answered took ~337 ms (~390 on CPU), and only 17–20 per run went to Jev unrecorded as `overloaded`
-  (425 on CPU). Agreement over all requests was 99.6–99.8% in every run. The per-class minimum matters for 101
-  classes and not for 16.
+  (425 on CPU). Agreement over all requests was 99.6–99.8% in every run.
 - This run found a bug, now fixed. A task admitted after several requests (the default admission) was admitted as a
   text task, so its engine had the text encoder and every training failed.
+- **The per-class minimum, now 5** (2026-12-22). The same images, answers and encoder (so400m, its stored embeddings)
+  through the loop with the product's defaults, without the proxy. 1,000 images are held out and the rest streamed;
+  means of six seeds:
+
+```bash
+python3 experiments/run.py --dataset img_food101 --teacher cached --only-cached --encoder siglip-so400m --eval-size 1000 --seed 0     # --min-per-class 50 for the old default
+```
+
+| Question | `min_samples_per_class` | First local answer | Local share, last 1,000 | Held-out coverage | Agreement (lowest) | Local answers that differ |
+|---|---|---:|---:|---:|---:|---:|
+| 101 dishes (5,444 photos) | 50 | request 3,950 (never in one of six) | 3% | 2.7% | 99.33% (98.60%) | 24.4% |
+| 101 dishes | 5 (default) | request 3,520 | 27% | 27.3% | 98.82% (97.90%) | 4.3% |
+| 16 document types (7,559 pages) | 50 | request 3,620 | 39% | 40.4% | 99.10% (98.70%) | 2.2% |
+| 16 document types | 5 (default) | request 3,620 | 39% | 40.2% | 99.08% (98.70%) | 2.3% |
+
+  At 50 the results match the proxy's above. The minimum was what held 101 classes back; 16 classes reach 50 rows
+  each soon enough, so nothing changes there. The lowest agreement, 97.90%, is 21 differing answers in 1,000, against
+  a budget of 20.
 
 ## Images: which encoder
 

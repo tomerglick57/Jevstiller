@@ -16,7 +16,7 @@
 
 Open `http://<proxy>:8080/jevstiller/status` in a browser. Log in with any user name and the admin token as the password. The page shows:
 - how much is answered locally since start;
-- each task (the 200 most recently used): its tenant and question, what it's doing (learning, answering locally, a candidate in shadow, fallback to Jev), its local share, and its agreement with Jev on the audit channel with the interval and `OK` / `inconclusive` / `BROKEN`;
+- each task (the 200 most recently used): its tenant and question, what it's doing (learning, answering locally, a candidate in shadow, fallback to Jev), its local share, its agreement with Jev on the audit channel with the interval and `OK` / `inconclusive` / `BROKEN`, and how often its own answers differ from Jev's ([below](#reading-a-status-report));
 - recent events (promotions, drift, teacher changes).
 
 Details:
@@ -35,7 +35,7 @@ jevstiller admin tasks                       # every task: key, tenant, model, c
 jevstiller admin tasks <tenant>              # one tenant's tasks
 jevstiller admin status <key>                # the status report (below); --json for the raw data
 jevstiller admin versions <key>              # student versions and their states
-jevstiller admin target <key> 0.99           # change the target agreement (persisted)
+jevstiller admin target <key> 0.99           # change the target agreement (persisted): applies at once, no retrain
 jevstiller admin floor <key> 0.6             # set the confidence floor (persisted; "none" removes it): retrains for it
 jevstiller admin cutoffs <key> 0.8           # a yes/no task's cut-off (persisted), or 0.4,0.6 for an unsure band
 jevstiller admin mode <key> teacher_only     # pin a mode: auto | teacher_only | cascade (persisted); "mode <key>" with no value unpins
@@ -53,25 +53,36 @@ A task about images can't load on a server with images off (after a restart with
 
 ### Reading a status report
 
-An example:
+An example, from the end of a benchmark replay (AG News):
 
 ```text
-Task: 285bb040f956ee1d12ff   version 5f6f15d2613e   mode: cascade   audit rate 2%
+Task: ag_news   version c65d5be9ce9e   mode: cascade   audit rate 2%
 Production: student:v2   Shadow: -
-Requests: 4,000   student 49.3%   teacher 50.7%
-Channels: audit 60   bootstrap 1,600   deferred 360   student 1,980
-Teacher calls: 2,020   avoided: 1,980   spent $0.0085   avoided $0.0083
-Agreement with teacher (audit, n=60): 100.00% [95.13%, 100.00%]   target 95%   inconclusive (need more audit samples)
-Labelled: train 1,600   calib 400   teacher jev:jev-1.13.0
-Policy: conf>=0.52 ...
+Requests: 18,000   student 64.9%   teacher 35.1%
+Channels: audit 370   bootstrap 3,500   deferred 2,445   student 11,685
+Teacher calls: 6,315   avoided: 11,685   spent $0.1141   avoided $0.2110
+Agreement with teacher (audit, n=172): 98.26% [95.55%, 99.52%]   target 98%   inconclusive (need more audit samples)
+  of the student's own answers (n=149), 2.0% differ from the teacher's [0.6%, 5.1%]
+  note: agreement with the teacher is not accuracy.
+Labelled: train 5,537   calib 778   teacher jev:jev-1.13.0
+Policy: conf>=0.821 ood<=0.419  expected coverage 85.2%  disagreement bound 1.60% of requests
 ```
 
-- **mode:** `teacher_only` before the first student, or after a fallback; `cascade` when a student answers.
+- **mode:** `cascade` when a student answers. `teacher_only` before the first student, after a fallback, or while the student isn't checked against the current target or cut-offs.
 - **Agreement:** measured on the audit channel, with a 95% interval. `OK` means the lower bound is above the target. `inconclusive` means there aren't enough audit samples yet. `BROKEN` means the upper bound is below the target, and the task falls back to Jev by itself.
+- **Of the student's own answers:** how often an answer the student gives differs from Jev's, measured on the audited requests it would have answered itself. The target doesn't limit this number. It limits differing answers per request, forwarded ones included: with a 98% target and a tenth of requests answered locally, up to a fifth of the local answers could differ. Look here if a local answer that differs costs you more than a forwarded request. In the JSON: `local_disagreement`, its bounds `local_disagreement_lb` and `local_disagreement_ub`, and `audit_local_n`.
+- **Policy:** the confidence a local answer needs, and what the calibration rows say about it. "No confidence threshold meets the target" means everything goes to Jev until a student that meets it passes shadow.
 - **teacher:** the Jev version the task learns from (its lineage). A change is logged as `teacher_changed`.
 - **Waiting for a first student:** the samples still missing, and any rare classes that block training.
 
 Agreement is with Jev, not accuracy.
+
+### Changing the target
+
+`jevstiller admin target <key> 0.99` applies at once and needs no retrain: the student stays, and the confidence it needs to answer is picked again on the task's calibration rows (event `recalibrated`).
+- **After a raise**, nothing is answered locally until the new threshold is in place, usually a second or two.
+- **If no threshold meets the new target**, everything goes to Jev until a newly trained student meets it. `status` says so.
+- **Up to 0.6.3** a raised target was stored and shown, but the old threshold kept answering.
 
 ## Metrics (`GET /metrics`, Prometheus)
 
@@ -129,7 +140,7 @@ Events worth watching (logger `jevstiller`):
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
-| Nothing is answered locally | Tasks not admitted yet (`admit_after`), the first student still collecting (`status` shows what it waits for), most classes still below `min_samples_per_class` (a question with many classes needs about 62 requests per class), or the caller's key not yet accepted | `jevstiller admin tasks` / `status <key>`; wait, or lower `admit_after` (`[manager]`) or `min_train_samples` / `min_samples_per_class` (`[engine]`) |
+| Nothing is answered locally | Tasks not admitted yet (`admit_after`), the first student still collecting (`status` shows what it waits for), a target no threshold meets (`status` says so), or the caller's key not yet accepted | `jevstiller admin tasks` / `status <key>`; wait, or lower the target, `admit_after` (`[manager]`) or `min_train_samples` / `min_calib_samples` (`[engine]`) |
 | A task stopped answering locally | Fallback: audit agreement confidently below target, or Jev's model changed | `status <key>` events; it retrains by itself on answers from the fallback on (`since_id`), usually within a few thousand requests. `mode <key> teacher_only` to hold it while you investigate. `mode <key> auto` ends a fallback by hand (serving the old student again). |
 | "classes below N … blocking" | Rare classes with `rare_classes = "wait"`, or fewer than two classes with enough samples yet | Wait, or use the default, `rare_classes = "defer"` (`[engine]`) |
 | Nothing is answered locally, and `jevstiller_unrouted_total{reason="content_encoding"}` grows | Callers compress request bodies in a way the proxy doesn't read: a coding other than zstd, or a zstd body that decodes to more than `max_body_mb` | Send zstd (the SDK's default from 0.7.5) or no compression (`TypeSafeClient(compression=False)`), or raise `max_body_mb` |

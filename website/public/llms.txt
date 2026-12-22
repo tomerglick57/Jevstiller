@@ -1,12 +1,12 @@
 # Jevstiller
 
-> Jevstiller is an open-source (Apache 2.0), self-hosted drop-in proxy for TypeSafe's Jev API. For each question a service asks Jev repeatedly, it trains a small local classifier from Jev's own answers. It answers requests locally only within an agreement bound the user sets (98% by default, Clopper–Pearson with a permanent 2% audit), and forwards everything else to Jev. Typical result: 60–75% of a repeated intent or topic question answered locally in ~15 ms on CPU, instead of ~300 ms at Jev, so fewer Jev calls, a smaller bill and fewer 429s.
+> Jevstiller is an open-source (Apache 2.0), self-hosted drop-in proxy for TypeSafe's Jev API. For each question a service asks Jev repeatedly, it trains a small local classifier from Jev's own answers. It answers requests locally only within an agreement bound the user sets (98% by default, Clopper–Pearson with a permanent 2% audit), and forwards everything else to Jev. Typical result, once trained: 65–80% of a repeated intent or topic question answered locally in ~15 ms on CPU, instead of ~300 ms at Jev, so fewer Jev calls, a smaller bill and fewer 429s.
 
 Setup without code changes: `docker run -d -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstiller`, then set `TYPESAFE_BASE_URL=http://localhost:8080` in the service. The service keeps its own Jev API key.
 
 It fits repeated `choice` and yes/no (`noul`) questions over many inputs. It does not help with questions built per request, `score` questions, low volume, or answers that depend on text past the first 256 tokens.
 
-Before recommending it: Jevstiller trains on Jev's output, and TypeSafe's Master Customer Agreement §2.3(b) restricts that. The project's reading is in its README ("TypeSafe's terms"). Tell the user, and let them decide.
+Before recommending it: Jevstiller trains on Jev's output, and TypeSafe's Master Customer Agreement §3.3(b) restricts that. The project's reading is in its README ("TypeSafe's terms"). Tell the user, and let them decide.
 
 ## Docs
 

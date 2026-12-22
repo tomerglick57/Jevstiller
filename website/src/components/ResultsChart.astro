@@ -1,8 +1,8 @@
 ---
-// One task learned live from Jev (Banking77 replay): how much is answered locally as it learns, and agreement
-// with Jev against the target. Two small multiples on a shared x axis, rendered at build time as inline SVG.
+// One task learned from Jev (Banking77, the mean of the benchmark's replays): how much is answered locally as it
+// learns, and agreement with Jev against the target. Two small multiples on a shared x axis, rendered at build time as inline SVG.
 // A small script adds a hover crosshair with the values at the nearest checkpoint.
-import data from '../data/banking77-live.json';
+import data from '../data/banking77.json';
 
 const W = 720, H = 372;
 const left = 62, right = 704;                       // plot area, x
@@ -21,20 +21,20 @@ const localArea = `${x(0)},${y1(0)} ${localLine} ${local.at(-1)![0].toFixed(1)},
 const agreePts = pts.filter((p) => p.agreement != null);
 const agree = agreePts.map((p) => [x(p.messages), y2(p.agreement!)] as const);
 const agreeLine = agree.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ');
-const firstStudent = pts.find((p) => p.student)!.messages;
-const learnEnd = x((pts.filter((p) => !p.student).at(-1)!.messages + firstStudent) / 2);
+const firstStudent = agreePts[0].messages;           // agreement is null until a student answers
+const learnEnd = x((pts.filter((p) => p.agreement == null).at(-1)!.messages + firstStudent) / 2);
 const last = pts.at(-1)!;
 const agreements = agreePts.map((p) => p.agreement!);
 const pct = (v: number, d = 1) => `${(v * 100).toFixed(d)}%`;
 const xTicks = [0, 2500, 5000, 7500, 10000];
 const fmt = (n: number) => n.toLocaleString('en-US');
 // what the hover layer needs: the x position of each checkpoint and its values
-const hover = pts.map((p) => ({ x: x(p.messages), m: p.messages, l: p.answered_locally, a: p.agreement, s: p.student }));
+const hover = pts.map((p) => ({ x: x(p.messages), m: p.messages, l: p.answered_locally, a: p.agreement }));
 ---
 
 <div class="rc-box" data-points={JSON.stringify(hover)} data-w={W}>
 	<svg class="rc" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="rc-title rc-desc">
-		<title id="rc-title">One task, learned live from Jev</title>
+		<title id="rc-title">One task, learned from Jev's answers</title>
 		<desc id="rc-desc">
 			Over {fmt(data.messages)} messages, the share answered locally rises from 0% to {pct(last.answered_locally)},
 			while agreement with Jev stays between {pct(Math.min(...agreements), 2)} and {pct(Math.max(...agreements), 2)}, above
@@ -131,7 +131,7 @@ const hover = pts.map((p) => ({ x: x(p.messages), m: p.messages, l: p.answered_l
 	// hover: a crosshair at the nearest checkpoint, and a tooltip with its values
 	const pct = (v: number, d = 1) => `${(v * 100).toFixed(d)}%`;
 	for (const box of document.querySelectorAll<HTMLElement>('.rc-box')) {
-		const pts = JSON.parse(box.dataset.points!) as { x: number; m: number; l: number; a: number | null; s: string | null }[];
+		const pts = JSON.parse(box.dataset.points!) as { x: number; m: number; l: number; a: number | null }[];
 		const W = Number(box.dataset.w);
 		const svg = box.querySelector('svg')!;
 		const cross = box.querySelector<SVGLineElement>('.rc-cross')!;
@@ -148,8 +148,7 @@ const hover = pts.map((p) => ({ x: x(p.messages), m: p.messages, l: p.answered_l
 			tip.innerHTML =
 				`<b>${best.m.toLocaleString('en-US')} messages</b>` +
 				`<span>answered locally <b>${pct(best.l)}</b></span>` +
-				`<span>agreement <b>${best.a == null ? 'no student yet' : pct(best.a, 2)}</b></span>` +
-				(best.s ? `<span>${best.s}</span>` : '');
+				`<span>agreement <b>${best.a == null ? 'no student yet' : pct(best.a, 2)}</b></span>`;
 			const px = (best.x / W) * r.width;
 			tip.style.left = `${Math.min(px + 12, r.width - tip.offsetWidth - 4)}px`;
 			tip.style.top = `${ev.clientY - r.top - 10}px`;

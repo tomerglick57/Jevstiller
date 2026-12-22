@@ -1,10 +1,13 @@
 ---
 // The landing page. It stands outside Starlight (its own nav and a dark palette of its own); the docs start at
-// /getting-started/. The results chart is shared with nothing else but reads website/src/data/banking77-live.json,
-// so the numbers here and in docs/benchmarks.md come from the same replay.
+// /getting-started/. The results chart is shared with nothing else but reads website/src/data/banking77.json,
+// so the numbers here and in docs/benchmarks.md come from the same replays (experiments/bench.py --write).
 import ResultsChart from '../components/ResultsChart.astro';
+import bench from '../data/banking77.json';
 import '../styles/landing.css';
 
+const end = bench.points.at(-1)!;
+const pct = (v: number, d: number) => `${(100 * v).toFixed(d)}%`;
 const repo = 'https://github.com/tomerglick57/Jevstiller';
 const version = '0.6.3';
 const title = 'Jevstiller: Jev, distilled on the fly';
@@ -104,7 +107,7 @@ const mark =
 					</div>
 					<div class="log" id="log"></div>
 					<div class="term-foot">
-						<span>local <b>70.7%</b></span><span>agreement <b>99.45%</b></span><span>audit <b>2%</b></span><span>p50 <b>16 ms</b></span>
+						<span>local <b>{pct(end.answered_locally, 1)}</b></span><span>agreement <b>{pct(end.agreement!, 2)}</b></span><span>audit <b>2%</b></span><span>p50 <b>16 ms</b></span>
 					</div>
 				</div>
 			</div>
@@ -175,22 +178,22 @@ docker run -d -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstil
 			<section class="tight">
 				<div class="wrap">
 					<div class="sec-head">
-						<p class="eyebrow">Measured, live</p>
+						<p class="eyebrow">Measured</p>
 						<div>
-							<h2>One task learned from Jev, while serving traffic</h2>
+							<h2>One task learned from Jev's answers, with the default settings</h2>
 							<p class="sec-body">
-								Banking77, 77 customer-support intents, replayed through Jevstiller against live Jev on CPU with the default
-								encoder. Both lines are measured on 2,000 held-out messages labelled by Jev.
+								Banking77, 77 customer-support intents, replayed through Jevstiller on CPU with Jev's recorded answers. Both
+								lines are means of {bench.replays} replays, each measured on 2,000 held-out messages labelled by Jev.
 							</p>
 						</div>
 					</div>
 					<div class="chartpanel">
 						<div class="chartbox"><ResultsChart /></div>
 						<div class="stats">
-							<div class="stat teal"><div class="n">70.7%</div><div class="l">answered locally by the end of the replay</div></div>
-							<div class="stat violet"><div class="n">99.45%</div><div class="l">agreement with Jev, against a 98% target</div></div>
+							<div class="stat teal"><div class="n">{pct(end.answered_locally, 1)}</div><div class="l">answered locally by the end of the replay</div></div>
+							<div class="stat violet"><div class="n">{pct(end.agreement!, 2)}</div><div class="l">agreement with Jev, against a 98% target</div></div>
 							<div class="stat"><div class="n">16 ms</div><div class="l">median local answer, on CPU. Jev: ~300 ms</div></div>
-							<div class="stat"><div class="n">78.5%</div><div class="l">accuracy on the dataset's own labels, the same as Jev's</div></div>
+							<div class="stat"><div class="n">{pct(bench.system_accuracy, 1)}</div><div class="l">accuracy on the dataset's own labels. Jev alone: {pct(bench.jev_accuracy, 1)}</div></div>
 						</div>
 					</div>
 					<p class="caption">

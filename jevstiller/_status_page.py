@@ -61,6 +61,10 @@ def _state(info, st, unavailable: str | None = None) -> str:
         return _badge("Jev only (operator)", "grey")
     if st.production is None:
         return _badge("learning", "blue")
+    if (st.policy or {}).get("conf_threshold", 0) is None:
+        return _badge("Jev only (target out of reach)", "amber")
+    if tuple((st.policy or {}).get("cutoffs") or ()) != tuple(st.cutoffs or ()):
+        return _badge("Jev only (cut-off changed)", "amber")
     if st.mode == "teacher_only":
         return _badge("fallback to Jev", "red")
     if st.shadow:
@@ -74,8 +78,12 @@ def _agreement(st) -> str:
     a, lb, ub, t = st.audit_agreement, st.audit_agreement_lb, st.audit_agreement_ub, st.target_agreement
     verdict = ("OK", "green") if lb >= t else ("inconclusive", "amber") if ub >= t else ("BROKEN", "red")
     floor = (st.policy or {}).get("confidence_floor")          # what the audit counted as disagreeing
+    local = ""
+    if st.local_disagreement is not None:           # can be above 1 - target, which is a share of every request
+        local = (f"<br>local answers: {st.local_disagreement:.1%} differ "
+                 f"[{st.local_disagreement_lb:.1%}, {st.local_disagreement_ub:.1%}] n={st.audit_local_n:,}")
     return (f"{a:.2%} {_badge(verdict[0], verdict[1])}<br><span class=dim>[{lb:.2%}, {ub:.2%}] n={st.audit_n:,}"
-            f" · target {t:.0%}" + (f" · floor {floor:.2f}" if floor is not None else "") + "</span>")
+            f" · target {100 * t:g}%" + (f" · floor {floor:.2f}" if floor is not None else "") + local + "</span>")
 
 
 def _progress(st) -> str:

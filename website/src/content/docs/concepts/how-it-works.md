@@ -42,7 +42,7 @@ request ─► router ─┬─ confident & in-distribution ─► local student
 
 1. **Collect.** With no student yet, every request goes to Jev. Each answer is stored with Jev's full probability
    distribution and the text's embedding.
-2. **Train.** Once there are enough samples per class, a background worker fits a student and a routing policy.
+2. **Train.** Once there are enough samples, a background worker fits a student and a routing policy.
    Serving never waits for training.
 3. **Shadow.** The candidate runs next to production on live traffic. Its answers are recorded, never returned.
 4. **Promote.** If the candidate meets the budget on the shadow traffic, it goes to production.
@@ -77,8 +77,8 @@ the task starts over on the new model's answers, and Jev answers until a student
 **Task manager.** One process serves many tasks: engines load on demand, unload when idle, and share the encoder
 and a training pool that is fair across tenants.
 
-**Registry.** Every student is an immutable `student:vN` directory holding the head, the policy, and the encoder
-identity. Promote, roll back, or `export()` a standalone bundle.
+**Registry.** Every student is a `student:vN` directory holding the head, the policy, and the encoder identity. Only the
+policy ever changes, when the target does. Promote, roll back, or `export()` a standalone bundle.
 
 ## Routing reasons
 

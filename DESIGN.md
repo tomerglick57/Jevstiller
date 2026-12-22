@@ -428,6 +428,14 @@ The policy is fitted at `(1 − fit_headroom) · β` (default 85% of the budget)
 
 The policy is versioned together with the model it was fitted for. A model without a policy cannot be routed to.
 
+**A new target (corrected 2026-12-22).** The head doesn't depend on the target; only the threshold does. So when a task's target changes, production stays, and its threshold is picked again as above, for the new budget with its headroom, on the lineage's current calibration rows, none of which it was trained on. The OOD cutoff, the deferred classes, the floor and the cut-offs stay the version's own.
+- **After a raise,** the version answers nothing until the new threshold is in place: it has only been checked against the looser target.
+- **If no threshold meets the new target,** everything goes to the teacher and a retrain is requested. If the target was lowered and nothing can be tested on the rows there are, the old, stricter threshold stays.
+- **Each new target spends `δ` again,** as a retrain does.
+- **Candidates** fitted for another target are dropped, and a candidate is compared with production's coverage only when both are calibrated for the current target.
+
+Up to 0.6.3 a new target was stored and reported, and the threshold picked for the old one kept answering. A retrain didn't end that: a candidate for a stricter target covers less than production did, so it was rejected for losing coverage. A raised target therefore never took effect while the old version stayed in production.
+
 **Confidence floor (added 2026-09-27).** Jev's docs tell callers to treat low-confidence answers as unsure, for example sending them to review below 0.6. The label-only contract says nothing about that:
 - A student answers only when it is confident, so a local answer never reports a low confidence.
 - Its confidence is its own. On the benchmark's five tasks it was below Jev's on 80–90% of local answers.
@@ -441,7 +449,9 @@ The policy is versioned together with the model it was fitted for. A model witho
 - **Cost:** on the five tasks, 4–12 points of coverage at a floor of 0.6 and 10–19 at 0.8.
 - **An alternative that bought little:** teach the student an extra "Jev unsure" class. In an exploratory run on the same splits it stayed within ±1.7 points of coverage of the loss change alone; that script isn't in `experiments/`. The student trains on Jev's full distributions, so its confidence already drops where Jev's does. The class may matter more for a student trained on labels and confidences alone, without the distributions.
 
-**Rare classes.** With `rare_classes="defer"`, classes with fewer than `min_samples_per_class` training rows become the policy's `deferred_labels`. The student never answers a request it would label with one of them (`routing_reason="rare_class"`), and calibration only counts rows the student may answer, so the bound stays honest. This is the default since 0.3.4: the benchmark's CLINC150 run showed Jev never using one of a task's 151 labels, which under `wait` holds back the first student for good. `wait` is still available; with it, `status()` names the classes it is waiting for.
+**Rare classes.** With `rare_classes="defer"`, classes with fewer than `min_samples_per_class` training rows become the policy's `deferred_labels`. The student never answers a request it would label with one of them (`routing_reason="rare_class"`), and calibration only counts rows the student may answer, so the bound stays honest. `defer` is the default since 0.3.4: the benchmark's CLINC150 run showed Jev never using one of a task's 151 labels, which under `wait` holds back the first student for good. `wait` is still available; with it, `status()` names the classes it is waiting for.
+
+The minimum is 5 (50 until 0.6.3). The bound doesn't rest on it: calibration counts every row the student may answer, whatever its label, so a class the student is bad at costs coverage, not agreement. At 50 it kept the student out of classes it had already learned, until each had been seen about 60 times, which on CLINC150's 151 labels is most of a 10,000-request stream (docs/benchmarks.md, "The per-class minimum"). 5 is the minimum the benchmark's replays had always used. What no minimum gives is a bound for each class on its own.
 
 Roadmap: per-class thresholds, and a *class-weighted* budget ("a wrong `cancellation` costs five times a wrong `other`").
 
@@ -508,7 +518,7 @@ The check runs after every `drift_check_every` (20) new audit answers, not on ev
 
 ### 7.10 Registry and lifecycle
 
-Explicit versions: `student:v1`, `student:v2`, … Each version is a directory containing the head weights, the routing policy, the encoder hash, training metadata (sample counts, split hashes, dates), and shadow-evaluation results. Immutable once written. Only the newest `keep_versions` (3) versions of each finished state (superseded, rejected, rolled back) keep their files; older ones are deleted and stay listed in `registry.json`, marked `deleted`, so a name is never reused. Production, the shadow, candidates and the newest version always stay (the newest holds the last training's position in the store). Before this limit, the 24-hour soak kept 2,515 versions, 23 GB.
+Explicit versions: `student:v1`, `student:v2`, … Each version is a directory containing the head weights, the routing policy, the encoder hash, training metadata (sample counts, split hashes, dates), and shadow-evaluation results. Immutable once written, except the policy, which is replaced (atomically) when the task's target changes (§7.6). Only the newest `keep_versions` (3) versions of each finished state (superseded, rejected, rolled back) keep their files; older ones are deleted and stay listed in `registry.json`, marked `deleted`, so a name is never reused. Production, the shadow, candidates and the newest version always stay (the newest holds the last training's position in the store). Before this limit, the 24-hour soak kept 2,515 versions, 23 GB.
 
 ```text
    collecting
@@ -629,7 +639,7 @@ Jev answers a `noul` question with one number, the probability of yes, and no co
 - **Stored labels are outcomes.** `student_label`, `shadow_label` and `teacher_label` hold `"false"`, `"true"` or `"unsure"`, computed from the probabilities with the cut-offs in force. Shadow judging and the audit compare them as they compare class names. Calibration recomputes outcomes from the stored distributions, so it always uses the task's current cut-offs.
 - **The cut-offs are a setting, not part of the question.** A policy records the cut-offs it was calibrated for. When a task's cut-offs change, its production version stops answering at once (its answers were only checked against the old ones), and a version calibrated for the new ones takes over after shadow. The head itself does not depend on the cut-offs; only the threshold does.
 - **A local answer returns the student's own probability,** rounded to four decimals unless rounding would move it across a cut-off. Only its outcome is covered. A caller that uses the value itself (a ranking, several cut-offs) should turn local yes/no answers off; a tolerance contract, "within ±ε of the teacher's probability", is the planned extension and uses the same calibration with a different indicator.
-- **One rare side is enough to start.** With `rare_classes = "defer"`, a yes/no head trains when only one outcome has `min_samples_per_class` rows, and the other is deferred to the teacher until it has. A question that is yes 1% of the time would otherwise wait for thousands of requests.
+- **One rare side is enough to start.** With `rare_classes = "defer"`, a yes/no head trains when only one outcome has `min_samples_per_class` rows, and the other is deferred to the teacher until it has. A question that is yes 0.1% of the time would otherwise wait for thousands of requests.
 
 On by default at a cut-off of 0.5 (`noul_cutoffs`), because that is the comparison the type invites; the release notes say what to set when it is not yours. Measured in docs/benchmarks.md.
 

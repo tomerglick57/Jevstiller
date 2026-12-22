@@ -209,7 +209,7 @@ class Config:
                                         # are drawn independently of the request, so any share of them is a valid
                                         # calibration sample; the rest train
     min_train_samples: int = 1000
-    min_samples_per_class: int = 50
+    min_samples_per_class: int = 5      # training rows a class needs before the student may answer it (rare_classes)
     min_calib_samples: int = 500
     min_new_samples: int = 2000         # retrain trigger: new teacher answers since the last training
     keep_versions: int = 3              # finished versions (superseded, rejected, rolled back) kept per state;

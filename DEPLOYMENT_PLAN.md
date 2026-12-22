@@ -332,6 +332,10 @@ first (experiments/README.md, "Images"):
   *Decision (2026-10-22):* `min_samples_per_class` stays at 50 for image questions, as for text, and its cost on
   questions with many classes is documented (configuration, coverage, deploy, operations). A per-question setting,
   or a minimum that scales with the number of classes, would be its own measured change for text and images together.
+  *Changed 2026-12-22:* the minimum is 5 for text and images alike, measured over six replays each. The 101 dishes went
+  from 3% to 27% answered locally over the last 1,000 requests, CLINC150's 151 classes from 3% to 41% of the stream,
+  and the local answers differed from Jev's less often on both. The 16 document types didn't change
+  (docs/benchmarks.md, "The per-class minimum"; experiments/README.md, "Images: through the proxy").
 
 Order: P8.0 (it can change P8.4 and the scope), then P8.4 with its latency, P8.2, P8.1, P8.3, then P8.5 with the
 audit, then P8.6–P8.9. Release it as experimental for as long as Jev's images are.

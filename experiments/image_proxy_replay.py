@@ -54,7 +54,8 @@ def main() -> None:
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--min-per-class", type=int, default=None, help="Config.min_samples_per_class (default: 50)")
+    ap.add_argument("--min-per-class", type=int, default=None,
+                    help=f"Config.min_samples_per_class (default: the product's, {Config().min_samples_per_class})")
     ap.add_argument("--jev-ms", type=float, default=290, help="the stand-in Jev's latency (Jev's image median, step 2)")
     a = ap.parse_args()
 

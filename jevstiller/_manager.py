@@ -363,16 +363,14 @@ class TaskManager:
                 apply(e)
 
     def set_target(self, key: str, target_agreement: float) -> None:
-        """Change a task's target agreement (persisted; applied to the loaded engine at once)."""
+        """Change a task's target agreement. Persisted. The student's confidence threshold is picked again for it,
+        with no retrain: at once if the task is loaded, else when it loads (Jevstiller.set_target)."""
         if not 0.5 <= target_agreement < 1.0:
             raise ValueError("target_agreement must be in [0.5, 1)")
 
         def change(info: TaskInfo) -> None:
             info.target_agreement = target_agreement
-
-        def apply(e: Jevstiller) -> None:
-            e.task = dataclasses.replace(e.task, target_agreement=target_agreement)
-        self._update_info(key, change, apply)
+        self._update_info(key, change, lambda e: e.set_target(target_agreement))
 
     def set_mode(self, key: str, mode: str | None) -> None:
         """Pin a task's mode ("auto", "teacher_only", "cascade"; None = config default). Persisted."""

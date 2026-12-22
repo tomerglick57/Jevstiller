@@ -1,12 +1,12 @@
-"""What the agreement target buys: coverage and agreement at several targets, for each benchmarked task.
+"""What the agreement target buys: coverage and agreement at several targets, for a benchmark replay.
 
-    python3 experiments/target_curve.py [--tag bench] [--targets 0.99,0.98,0.97,0.95,0.93,0.90]
+    python3 experiments/target_curve.py --tag bench-s0 [banking77 ag_news ...] [--targets 0.99,0.98,0.97,0.95,0.93,0.90]
 
 For each task with a replay under experiments/results/<task>-cached-small-probs-t98-<tag>/, takes the
-production student of that replay and its calibration rows from the replay's sample store, refits the routing
-policy at each target exactly as the loop does (Clopper-Pearson bound with the loop's headroom, fixed-sequence
-testing on the fixed grid, the version's own OOD cutoff), and measures the result on the 2,000 held-out rows:
-coverage, agreement with Jev, and accuracy against the dataset's labels. Writes experiments/results/target-curve.json.
+production student of that replay and its calibration rows from the replay's sample store, picks the confidence
+threshold again at each target with the loop's own code (`refit_policy`, what `jevstiller admin target` runs), and
+measures the result on the 2,000 held-out rows: coverage, agreement with Jev, and accuracy against the dataset's
+labels. Writes target-curve.json next to the replay's results.json; bench.py averages them over the replays.
 """
 from __future__ import annotations
 
@@ -21,13 +21,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "experiments"))
 from datasets import LOADERS  # noqa: E402
-from run import CacheOnlyTeacher  # noqa: E402
+from run import CacheOnlyTeacher, TextEmbeddings  # noqa: E402
 
 from jevstiller import Config, Task, load_encoder  # noqa: E402
-from jevstiller._calibrate import RoutingPolicy, fit_policy, threshold_grid  # noqa: E402
+from jevstiller._calibrate import RoutingPolicy  # noqa: E402
 from jevstiller._ood import KnnOOD  # noqa: E402
 from jevstiller._store import SampleStore  # noqa: E402
 from jevstiller._student import LinearStudent  # noqa: E402
+from jevstiller._training import refit_policy  # noqa: E402
 from jevstiller.teachers import CachedTeacher  # noqa: E402
 
 
@@ -62,12 +63,11 @@ def one(dataset: str, tag: str, targets: list[float], enc) -> dict | None:
 
     store = SampleStore(state / "samples.sqlite", read_only=True)
     try:
-        Xc, _, yc, _ = store.calib_set(meta["task_version"], meta["encoder"], labels, student.W.shape[0],
-                                       meta.get("teacher_model"), meta.get("since_id", 0))
+        Xc, Yc, yc, _, cc = store.calib_set(meta["task_version"], meta["encoder"], labels, student.W.shape[0],
+                                            meta.get("teacher_model"), meta.get("since_id", 0), cfg.max_calib_samples,
+                                            with_confidence=True)
     finally:
         store.close()
-    Pc = student.predict_proba(Xc)
-    conf_c, agree_c, ood_c = Pc.max(axis=1), Pc.argmax(axis=1) == yc, ood.score(Xc)
 
     X = enc.encode(texts)
     P = student.predict_proba(X)
@@ -75,10 +75,9 @@ def one(dataset: str, tag: str, targets: list[float], enc) -> dict | None:
     out = {"version": reg["production"], "n_calib": int(len(Xc)), "n_eval": len(ev),
            "jev_accuracy": float((jev == truth).mean()), "points": []}
     for target in targets:
-        budget = 1 - target
-        p = fit_policy(conf_c, agree_c, ood_c, budget * (1 - cfg.fit_headroom), 1 - cfg.confidence,
-                       ood_threshold=pol.ood_threshold, candidates=threshold_grid(len(labels)))
-        acc = p.accepts(conf, oods) if p.usable else np.zeros(len(ev), bool)
+        p = refit_policy(student, ood, pol, Xc, yc, budget=(1 - target) * (1 - cfg.fit_headroom),
+                         delta=1 - cfg.confidence, labels=labels, yc_conf=cc, Yc=Yc)
+        acc = p.accepts(conf, oods, pred)
         system = np.where(acc, pred, jev)
         out["points"].append({"target": target, "threshold": p.conf_threshold, "coverage": float(acc.mean()),
                               "agreement": float(1 - (acc & (pred != jev)).mean()),
@@ -92,20 +91,21 @@ def one(dataset: str, tag: str, targets: list[float], enc) -> dict | None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tag", default="bench")
+    ap.add_argument("tasks", nargs="*", default=[d for d in LOADERS if d != "synthetic"])
+    ap.add_argument("--tag", default="bench-s0")
     ap.add_argument("--targets", default="0.99,0.98,0.97,0.95,0.93,0.90")
+    ap.add_argument("--embeddings", default=None, help="precomputed text embeddings (embed_cache.py), as for run.py")
     a = ap.parse_args()
     targets = [float(t) for t in a.targets.split(",")]
-    enc = load_encoder("small", backend="onnx", device="cpu")
-    out = {}
-    for d in [d for d in LOADERS if d != "synthetic"]:
-        print(d, flush=True)
+    for d in a.tasks:
+        print(d, a.tag, flush=True)
+        enc = (TextEmbeddings(Path(a.embeddings), d, ROOT / "experiments" / "cache" / f"{d}.jsonl") if a.embeddings
+               else load_encoder("small", backend="onnx", device="cpu"))
         r = one(d, a.tag, targets, enc)
         if r:
-            out[d] = r
-    dst = ROOT / "experiments" / "results" / "target-curve.json"
-    dst.write_text(json.dumps(out, indent=1))
-    print(f"wrote {dst}")
+            dst = ROOT / "experiments" / "results" / f"{d}-cached-small-probs-t98-{a.tag}" / "target-curve.json"
+            dst.write_text(json.dumps(r, indent=1))
+            print(f"wrote {dst}")
 
 
 if __name__ == "__main__":

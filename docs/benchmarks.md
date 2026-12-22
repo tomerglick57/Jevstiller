@@ -9,15 +9,15 @@ Every number quoted in the README, DESIGN.md and DEPLOYMENT_PLAN.md, with the co
 <!-- bench:start -->
 ### Quality: the loop against live Jev's answers
 
-One replay per task (`experiments/bench.sh`): the dataset's labels are hidden, 2,000 rows are held out, the rest stream through the loop with Jev's recorded answers as the teacher (bge-small on CPU, target agreement 98%, audit rate 2%). Coverage and agreement are measured on the held-out rows against Jev; accuracy is against the dataset's own labels, for Jev alone and for the system (student where it answers, Jev elsewhere). "Local share" is over the whole stream, cold start included.
+`experiments/bench.sh`: the dataset's labels are hidden, 2,000 rows are held out, and the rest stream through the loop with Jev's recorded answers as the teacher. Every setting is at its default (target agreement 98%, audit rate 2%, bge-small on CPU). Each number is the mean of 6 replays per task, which differ in the random split, the order of the stream and the audit draw. Coverage and agreement are measured at the end of the stream on the held-out rows, against Jev, with the range (lowest and highest replay) or the lowest replay in brackets. Agreement counts every request; "local answers that differ" is the same disagreement as a share of the local answers alone. Accuracy is against the dataset's own labels, for Jev alone and for the system (student where it answers, Jev elsewhere). "First local answer" is the request the student first answered, and "local share" is over the whole stream, that cold start included.
 
-| Task | Stream | Held-out coverage | Agreement with Jev | Accuracy: Jev / system | Local share | Student path | Jev cost |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Banking77 (77 intents) | 11,083 | **61.7%** | **99.40%** | 78.5% / 78.8% | 50% | 152/s | $0.54 |
-| CLINC150 (150 intents + other, 12k sample) | 10,000 | **65.1%** | **99.65%** | 90.1% / 90.2% | 43% | 373/s | $0.81 |
-| AG News (4 sections, 20k sample) | 18,000 | **74.2%** | **99.75%** | 88.7% / 88.6% | 62% | 46/s | $0.16 |
-| TweetEval sentiment (3) | 57,899 | **19.3%** | **98.80%** | 64.2% / 64.5% | 13% | 146/s | $0.83 |
-| TweetEval offensive (2) | 12,100 | **21.3%** | **99.55%** | 73.8% / 73.8% | 16% | 34/s | $0.18 |
+| Task | Stream | Held-out coverage | Agreement with Jev | Local answers that differ | Accuracy: Jev / system | First local answer | Local share | Jev cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Banking77 (77 intents) | 11,083 | **66.4%** (61%–72%) | **99.23%** (98.65%) | 1.2% | 77.8% / 77.9% | 3,500 | 42% | $0.60 |
+| CLINC150 (150 intents + other, 12k sample) | 10,000 | **71.9%** (65%–78%) | **98.80%** (97.80%) | 1.7% | 90.7% / 91.0% | 3,500 | 41% | $0.84 |
+| AG News (4 sections, 20k sample) | 18,000 | **79.3%** (73%–86%) | **99.34%** (98.30%) | 0.8% | 89.0% / 88.9% | 3,500 | 61% | $0.16 |
+| TweetEval sentiment (3) | 57,899 | **20.0%** (12%–25%) | **98.80%** (98.30%) | 6.0% | 66.0% / 66.2% | 3,600 | 18% | $0.78 |
+| TweetEval offensive (2) | 12,100 | **25.5%** (20%–29%) | **98.95%** (98.45%) | 4.1% | 73.0% / 73.3% | 3,600 | 15% | $0.19 |
 
 ### Threshold rules on the same data
 
@@ -48,42 +48,131 @@ One replay per task (`experiments/bench.sh`): the dataset's labels are hidden, 2
 
 ### What the agreement target buys
 
-`experiments/target_curve.py`: each replay's production student, its calibration rows, and the loop's own rule (the bound, with headroom, on the fixed grid) refitted at other targets, then measured on the 2,000 held-out rows. Each cell is held-out coverage at the agreement with Jev actually reached; the last column is the system's accuracy against the dataset's labels across all targets, next to Jev's. `jevstiller admin target <task> 0.95` moves a running task along this curve. The refit uses every calibration row of the version's lineage, where the loop caps them at `max_calib_samples`, so a long stream (TweetEval sentiment) can differ by a few points from the replay table.
+`experiments/target_curve.py`: at the end of each replay above, the threshold of its production student is picked again at other targets, on the replay's calibration rows, and measured on the 2,000 held-out rows. That is what `jevstiller admin target <task> 0.95` does to a running task. Each cell is held-out coverage at the agreement with Jev actually reached, averaged over the replays; one where no threshold meets the target counts as 0% (–: none does in any replay). The last column is the system's accuracy against the dataset's labels across all targets, next to Jev's.
 
 | Task | target 99% | target 98% | target 97% | target 95% | target 93% | target 90% | Accuracy (Jev / system) |
 |---|---:|---:|---:|---:|---:|---:|---|
-| Banking77 (77 intents) | – | 62% @ 99.4% | 74% @ 98.2% | 78% @ 97.4% | 82% @ 96.5% | 88% @ 94.3% | 78.5% / 78.2%–78.8% |
-| CLINC150 (150 intents + other, 12k sample) | 65% @ 99.7% | 68% @ 99.6% | 77% @ 98.9% | 86% @ 97.5% | 90% @ 96.5% | 94% @ 95.0% | 90.1% / 89.5%–90.2% |
-| AG News (4 sections, 20k sample) | 66% @ 99.9% | 75% @ 99.7% | 84% @ 98.8% | 90% @ 98.0% | 93% @ 97.1% | 96% @ 96.0% | 88.7% / 88.0%–88.7% |
-| TweetEval sentiment (3) | 5% @ 99.9% | 19% @ 98.8% | 25% @ 98.6% | 32% @ 97.7% | 39% @ 96.5% | 52% @ 94.2% | 64.2% / 64.2%–64.9% |
-| TweetEval offensive (2) | 14% @ 99.9% | 21% @ 99.6% | 27% @ 99.1% | 36% @ 98.0% | 56% @ 94.9% | 69% @ 92.0% | 73.8% / 73.8%–74.7% |
+| Banking77 (77 intents) | 55% @ 99.8% | 67% @ 99.2% | 73% @ 98.6% | 81% @ 97.1% | 86% @ 95.6% | 92% @ 93.3% | 77.8% / 77.8%–78.0% |
+| CLINC150 (150 intents + other, 12k sample) | 58% @ 99.6% | 72% @ 98.8% | 77% @ 98.3% | 85% @ 96.8% | 90% @ 95.3% | 95% @ 93.0% | 90.7% / 88.9%–91.0% |
+| AG News (4 sections, 20k sample) | 69% @ 99.9% | 79% @ 99.4% | 86% @ 98.6% | 93% @ 97.1% | 96% @ 95.9% | 99% @ 94.4% | 89.0% / 87.7%–89.0% |
+| TweetEval sentiment (3) | 9% @ 99.7% | 20% @ 98.9% | 26% @ 98.1% | 34% @ 96.9% | 41% @ 95.5% | 50% @ 93.3% | 66.0% / 66.1%–66.5% |
+| TweetEval offensive (2) | 15% @ 99.6% | 26% @ 98.9% | 33% @ 98.3% | 44% @ 96.8% | 51% @ 95.7% | 61% @ 93.2% | 73.0% / 73.0%–74.1% |
 <!-- bench:end -->
 
 What the tables say, read together:
 
 - **The bound holds; the point estimate does not.** Over 100 splits across five tasks, Jevstiller's rule exceeded the 2% budget once (TweetEval sentiment, 2.10%); the point-estimate rule, which is what most local-model recipes use, exceeded it on 6 to 12 of 20 splits per task, by up to a full point. The price is four to eight points of coverage. The soft labels buy two to three points of coverage on the many-class tasks and nothing on the easy ones.
-- **Coverage tracks Jev's own consistency, not the task's difficulty.** On the two tweet tasks Jev agrees with the dataset's labels only 64% and 74% of the time, so its answers near the class boundaries are noisy, and a student cannot reproduce noise within a 2% budget: it answers the confident quarter and forwards the rest. The system's accuracy still matches Jev's. The budget is a promise about agreement with Jev, and these tasks show what that costs when Jev itself is unsure.
-- **The target is a dial, and accuracy does not move with it.** Going from 98% to 95% lifts what the tweet tasks answer locally by about 70% (19% → 32%, 21% → 36%) and the intent tasks from 62–68% to 78–86%; at 90% the easy tasks answer nearly everything. Across the whole range the system's accuracy against the datasets' labels stays within a point of Jev's, because where the student differs from Jev it is about as often right as Jev was. That is a property of these five tasks, not a law: on a task where Jev is much better than the student at the margin, accuracy would fall with the target.
+- **In the loop, 29 of the 30 replays ended at 98% agreement or more.** The other one, on CLINC150, ended at 97.80%: 44 of the 2,000 held-out answers differed, against a budget of 40. The bound leaves each student a 5% chance of being over budget, and on 2,000 rows a true agreement of exactly 98% gives a result this low about 30% of the time.
+- **Agreement counts every request, so the local answers alone differ more often.** By little where most requests are answered locally (0.8–1.7% on the intent and topic tasks), by more where few are: 4–6% of the local answers differ on the two tweet tasks, at 98.8–99.0% agreement. `jevstiller admin status <task>` shows this number for your own question.
+- **Coverage tracks Jev's own consistency, not the task's difficulty.** On the two tweet tasks Jev agrees with the dataset's labels only 66% and 73% of the time, so its answers near the class boundaries are noisy, and a student cannot reproduce noise within a 2% budget: it answers the confident fifth to quarter and forwards the rest. The system's accuracy still matches Jev's. The budget is a promise about agreement with Jev, and these tasks show what that costs when Jev itself is unsure.
+- **One replay is one draw.** The lowest and the highest of a task's six replays end 9 to 14 points of coverage apart, with few classes as with many. The threshold rests on about 700 calibration rows by then, of which the bound lets 6 disagree, so one more or one fewer moves it. A difference of a few points between two single replays says nothing.
+- **The target is a dial, and down to about 95% accuracy does not move with it.** Going from 98% to 95% lifts what the tweet tasks answer locally by about 70% (20% → 34%, 26% → 44%) and the other three from 67–79% to 81–93%; at 90% those answer nearly everything. Down to 95%, the system's accuracy against the datasets' labels is at most 0.4 points below Jev's, because where the student differs from Jev it is about as often right as Jev was. At 90% it is 1.3 points below on AG News and 1.9 on CLINC150. That is a property of these five tasks, not a law: on a task where Jev is much better than the student at the margin, accuracy falls sooner.
 - **A label Jev never uses blocked the old default configuration.** CLINC150 has 151 labels and Jev never answered `reminder_update` in 12,000 messages, so `rare_classes = "wait"` waited for it for the whole stream. With `defer` the loop trains on the classes it has and forwards the rest. `defer` is the default since 0.3.4.
+
+### The per-class minimum
+
+With `rare_classes = "defer"` (the default), the student may answer with a class only once it has
+`min_samples_per_class` training rows; until then, whatever it would label so goes to Jev. The default is 5. Until 0.6.3
+it was 50, and this page didn't show what that cost, because `run.py` replaced it with 5 ([early
+thresholds](#early-thresholds-results-before-2026-12-22)). The loop at both, six replays each (seeds 0–5, 2026-12-22;
+`run.py --min-per-class 50`), with the columns of the benchmark's table:
+
+| Task | Minimum | First local answer | Local share | Coverage | Agreement (lowest) | Local that differ |
+|---|---:|---:|---:|---:|---:|---:|
+| Banking77 | 50 | 3,600 | 26% | 65.0% | 99.37% (98.85%) | 1.0% |
+| Banking77 | 5 | 3,500 | 42% | 66.4% | 99.23% (98.65%) | 1.2% |
+| CLINC150 | 50 | 5,600 | 3% | 21.2% | 98.91% (98.65%) | 5.1% |
+| CLINC150 | 5 | 3,500 | 41% | 71.9% | 98.80% (97.80%) | 1.7% |
+
+The tasks with two to four classes don't change: each of their classes has far more than 50 rows when the first student
+trains.
+
+`experiments/rare_labels.py` looks at the answers themselves. Ten students per task are each trained like a task's first
+one, on 2,000 training and 500 calibration rows; the policy is fitted at four minimums and judged on the rest of the
+recorded messages:
+
+| Task | Minimum | Classes it may use | Answered locally | Differing, of all requests | Differing, of local answers |
+|---|---:|---:|---:|---:|---:|
+| Banking77 | 50 | 2 of 77 | 3.8% | 0.44% | 11.4% |
+| Banking77 | 20 | 58 | 53.0% | 0.91% | 1.7% |
+| Banking77 | 10 | 74 | 61.1% | 0.95% | 1.6% |
+| Banking77 | 5 | 77 | 61.6% | 0.96% | 1.6% |
+| CLINC150 | 50 | 1 of 151 | 2.6% | 0.79% | 30.5% |
+| CLINC150 | 20 | 9 | 7.7% | 0.93% | 12.0% |
+| CLINC150 | 10 | 118 | 50.9% | 0.81% | 1.6% |
+| CLINC150 | 5 | 146 | 57.7% | 0.77% | 1.3% |
+
+At 5, the share of local answers that differ from Jev's, by how many training rows the answered class had:
+
+| Task | 5–9 rows | 10–19 | 20–49 | 50 or more |
+|---|---:|---:|---:|---:|
+| Banking77 | 0.7% (of 535) | 1.2% (of 9,454) | 1.6% (of 52,762) | 2.3% (of 2,474) |
+| CLINC150 | 0.7% (of 7,265) | 0.7% (of 41,956) | 2.4% (of 4,283) | 21.2% (of 1,281) |
+
+- **50 held back classes the student had already learned.** At 5, a task's first student answers 16 times as much on
+  Banking77 and 22 times on CLINC150, and its local answers differ less often, not more.
+- **A class with 5 to 9 training rows is answered as reliably as the others.** The same confidence threshold applies to
+  it, so the student gives it only when it is sure.
+- **What 50 left was the least reliable part.** The one CLINC150 class with 50 rows is "other", the catch-all for
+  messages outside every intent, and that is where the student errs most.
+- **The bound holds at any minimum, and for no class on its own.** It counts every request, whatever its class. Raise the
+  minimum if a wrong answer on a rare class costs you more than forwarding it. Below 5 wasn't measured.
 
 ### Rare classes: defer or wait
 
 `rare_classes` decides whether a task's first student can train while some classes have fewer than
-`min_samples_per_class` (50) examples.
+`min_samples_per_class` (5) examples.
 - `defer`, the default since 0.3.4, trains as soon as the other thresholds are met and sends the rare classes to Jev.
 - `wait` holds the first student back until every class has enough, which is forever if Jev never uses a label (CLINC150
   above).
 
-The benchmark numbers published before 2026-10-18 were measured with `wait`, which is why they were higher. On
-Banking77, with the same answers and code (2026-10-17):
+On Banking77, six replays each with the other settings at their defaults (2026-12-22):
 
-| `rare_classes` | First student | Local share of the stream | Held-out coverage at the end | Agreement |
+| `rare_classes` | First local answer | Local share of the stream | Held-out coverage at the end | Agreement (lowest replay) |
 |---|---|---:|---:|---:|
-| `defer` (default) | after 2,000 messages | 50% | 61.7% | 99.40% |
-| `wait` | after 5,000 messages | 41% | 71.7% | 99.45% |
+| `defer` (default) | after 3,500 messages | 42% | 66.4% | 99.23% (98.65%) |
+| `wait` | after 3,500 to 4,900 messages | 40% | 65.9% | 99.20% (98.65%) |
 
-`defer` answers more of a stream this long because it starts sooner; `wait` ends higher. Why `defer` settles lower
-isn't understood yet. `run.py --rare-classes wait`, or `rare_classes = "wait"` in `[engine]`, gives the `wait` row.
+In three of the six, every class had its five examples in time and the two replays are the same. In the others, `wait`
+started 500 to 1,400 messages later and ended between 4.6 points lower and 2.5 points higher. `run.py --rare-classes wait`, or
+`rare_classes = "wait"` in `[engine]`, gives the `wait` row.
+
+Until 2026-12-22 this section had `wait` ending 10 points higher (71.7% against 61.7%). That was one replay of each, at
+the [early thresholds](#early-thresholds-results-before-2026-12-22), and an unlucky one for `defer`: there its first six
+seeds average 67.2%, and 61.7% is the lowest. The benchmark numbers published before 2026-10-18 were measured with
+`wait`.
+
+### Early thresholds: results before 2026-12-22
+
+Until 2026-12-22, `experiments/run.py` replaced the product's training thresholds with lower ones of its own, so its
+replays gave their first local answer after about 1,400 requests instead of 3,500. This page and the README called
+those results "default settings"; they weren't. `run.py` now runs with the product's defaults, and `--early` brings the
+old thresholds back:
+
+| | `run.py --early` | Product defaults |
+|---|---:|---:|
+| Training rows before the first student (`min_train_samples`) | 500 | 1,000 |
+| Training rows a class needs (`min_samples_per_class`) | 5 | 5 (50 until 0.6.3) |
+| Calibration rows (`min_calib_samples`) | 200 | 500 |
+| New answers before a retrain (`min_new_samples`) | 1,000 | 2,000 |
+| Requests in shadow (`shadow_min_samples`) | 300 | 1,000 |
+
+The same answers and seeds at both (`--early` on 2026-12-13, the defaults in the tables above; means of six replays):
+
+| Task | Held-out coverage, early / defaults | Agreement, early / defaults | Local share of the stream, early / defaults |
+|---|---:|---:|---:|
+| Banking77 | 67.2% / 66.4% | 99.15% / 99.23% | 50% / 42% |
+| CLINC150 | 68.8% / 71.9% | 99.33% / 98.80% | 47% / 41% |
+| AG News | 77.9% / 79.3% | 99.33% / 99.34% | 68% / 61% |
+| TweetEval sentiment | 18.5% / 20.0% | 98.93% / 98.80% | 16% / 18% |
+| TweetEval offensive | 23.2% / 25.5% | 99.03% / 98.95% | 17% / 15% |
+
+They end in the same place, within what separates one seed from another. Starting early is worth 2 to 8 points of the
+local share on the shorter streams. The tables published before were the early thresholds' seed 0 alone: 61.7%
+(Banking77), 65.1% (CLINC150), 74.2% (AG News), 19.3% and 21.3% (TweetEval).
+
+Still measured with the early thresholds, and marked so: "Audited rows in calibration" below, "Banking77 against live
+Jev", the 1.14 student under "Jev 1.14", and the replays with an oracle teacher.
 
 ### Audited rows in calibration
 
@@ -92,9 +181,9 @@ to calibration (`calib_fraction`); the rest train. `audit_calib_fraction` sets t
 Audits are drawn independently of the request, so any share of them is a valid calibration sample. A larger share
 tightens the bound sooner, and leaves fewer unbiased rows to train on.
 
-`experiments/run.py --teacher cached --encoder small --seed N --audit-calib-fraction F`, the settings of
-`experiments/bench.sh` (the first table on this page), at three shares, seeds 0–11 (0–5 for TweetEval sentiment,
-whose stream is 57,899 messages): 162 replays, 2026-12-13. Coverage is the mean at the end on the 2,000 held-out
+`experiments/run.py --early --teacher cached --encoder small --seed N --audit-calib-fraction F`
+([early thresholds](#early-thresholds-results-before-2026-12-22)) at three shares, seeds 0–11 (0–5 for TweetEval
+sentiment, whose stream is 57,899 messages): 162 replays, 2026-12-13. Coverage is the mean at the end on the 2,000 held-out
 rows at the default share; the next two columns are the change from it in points, ± one standard error over the
 seeds; the last is the change in Jev calls over the whole stream.
 
@@ -113,11 +202,10 @@ seeds; the last is the change in Jev calls over the whole stream.
   (TweetEval sentiment). None at the default share went below 98.00%. On 2,000 rows, a true agreement of exactly
   98% gives a result this low about 30% of the time, so both are within sampling noise.
 - The seed matters more than the share: at the default share alone, Banking77 ends between 49.6% and 78.8% over the
-  12 seeds. The first table on this page is seed 0.
+  12 seeds.
 
-The default stays at `calib_fraction`, so the first table doesn't change. `--embeddings DIR` replays from text
-embeddings computed once by `experiments/embed_cache.py`, with the same results (seed 0 at the default share reproduces
-the first table).
+The default stays at `calib_fraction`. `--embeddings DIR` replays from text embeddings computed once by
+`experiments/embed_cache.py`, with the same results.
 
 Counting deferred rows too, each weighed by its chance of reaching Jev (issue 61), was measured first and not
 adopted. `experiments/ipw_calibration.py` holds a production student and a candidate fixed and redraws only the
@@ -169,17 +257,17 @@ Each cell is today → with the floor. (This run encoded on a GPU through PyTorc
 
 Jev's `noul` answers were recorded for four yes/no questions over the datasets above (`experiments/record_noul.py`, 67,128 calls, $0.91): "Is this news article about sports?" (AG News, 25% yes), "Is the customer reporting a lost or stolen card?" (Banking77, 0.9% yes), "Is the overall sentiment of this tweet negative?" (19% yes) and "Is this tweet offensive?" (33% yes).
 
-**Through the loop** (`experiments/noul_replay.py`): each question's stream replayed through `Jevstiller` as a proxy task would see it (bootstrap, training, shadow, promotion, a 2% audit), default settings, bge-small on CPU, target 98%, with the recorded answers as the teacher. 2,000 rows are held out and scored at the end against Jev's side of the cut-off.
+**Through the loop** (`experiments/noul_replay.py`, run again 2026-12-22 with today's defaults): each question's stream replayed through `Jevstiller` as a proxy task would see it (bootstrap, training, shadow, promotion, a 2% audit), default settings, bge-small on CPU, target 98%, with the recorded answers as the teacher. 2,000 rows are held out and scored at the end against Jev's side of the cut-off.
 
-| Question | Cut-offs | Stream | Held-out coverage | Agreement with Jev's outcome | First local answer | Local share of the stream | Audit agreement | Accuracy: Jev / system |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Sports article? | 0.5 | 18,000 | **98.2%** | **99.70%** | request 3,450 | 77.9% | 99.6% (n = 273) | 98.7% / 98.6% |
-| Lost or stolen card? | 0.5 | 11,083 | **98.0%** | **99.40%** | request 3,550 | 65.3% | 100% (n = 129) | 99.1% / 99.6% |
-| Negative tweet? | 0.5 | 17,998 | **35.9%** | **98.75%** | request 3,450 | 26.1% | 100% (n = 144) | 81.2% / 81.7% |
-| Offensive tweet? | 0.5 | 12,047 | **22.0%** | **99.45%** | request 3,550 | 14.5% | 99.3% (n = 277) | 73.2% / 73.3% |
-| Negative tweet? | 0.4, 0.6 (unsure band) | 17,998 | **25.5%** | **99.00%** | request 3,450 | 16.6% | 100% (n = 77) | – |
+| Question | Cut-offs | Stream | Held-out coverage | Agreement with Jev's outcome | Local answers that differ | First local answer | Local share of the stream | Audit agreement | Accuracy: Jev / system |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Sports article? | 0.5 | 18,000 | **98.2%** | **99.70%** | 0.3% | request 3,450 | 77.9% | 99.6% (n = 273) | 98.7% / 98.6% |
+| Lost or stolen card? | 0.5 | 11,083 | **97.5%** | **99.75%** | 0.3% | request 3,550 | 65.2% | 100% (n = 129) | 99.1% / 99.3% |
+| Negative tweet? | 0.5 | 17,998 | **35.9%** | **98.75%** | 3.5% | request 3,450 | 26.0% | 100% (n = 144) | 81.2% / 81.7% |
+| Offensive tweet? | 0.5 | 12,047 | **22.0%** | **99.45%** | 2.5% | request 3,550 | 14.5% | 99.3% (n = 277) | 73.2% / 73.3% |
+| Negative tweet? | 0.4, 0.6 (unsure band) | 17,998 | **25.5%** | **99.00%** | 3.9% | request 3,450 | 16.6% | 100% (n = 77) | – |
 
-Every run met the 98% target on the held-out rows. The card question is yes 0.9% of the time: the first student trained with the yes side still rare and deferred to Jev, as `rare_classes = "defer"` allows for a yes/no task. "Local share of the stream" includes the cold start, about 3,500 requests with the default thresholds.
+Every run met the 98% target on the held-out rows. Yes is rare in the card question: 33 of the 2,550 answers its first student trained and calibrated on. That is enough for the [per-class minimum](#the-per-class-minimum) of 5. At 50, until 0.6.3, that student had to leave yes to Jev, and the run ended about the same (98.0% at 99.40%). "Local share of the stream" includes the cold start, about 3,500 requests with the default thresholds.
 
 **Against live Jev** (2026-10-05, this code as `jevstiller serve`, the unmodified SDK, 8 threads): 6,000 Banking77 messages with one `noul` question ("Is the customer asking about a card?"). The task was admitted after 50 requests, its first student was promoted near request 3,900, and 1,540 of the last 3,000 requests were answered locally (71% of the last 500) as `{"type": "noul", "noul": 0.9463}`. Audit: 48 of 48 on Jev's side of 0.5. No errors; $0.056 of Jev calls.
 
@@ -215,9 +303,9 @@ A 5-class question with a one-sentence message used 400 input tokens (instructio
 
 ### Banking77 against live Jev
 
-`python experiments/run.py --dataset banking77 --teacher jev --encoder small --backend onnx --device cpu --tag live-bound`
+`python experiments/run.py --dataset banking77 --teacher jev --encoder small --backend onnx --device cpu --early --rare-classes wait --tag live-bound`
 
-Jev answers recorded 2026-09-24 (`jev-latest` → `jev-1.13.0`). Replayed 2026-09-25 with the corrected calibration (joint-loss bound, fixed-sequence testing; DESIGN §7.6). The first run, with the flawed rule, got 70.6% coverage at 99.40% agreement, so the correction cost nothing here. bge-small (ONNX, CPU), target agreement 98%, audit rate 2%, `rare_classes = "wait"` (the default then). 11,083 replayed messages, with 2,000 held out and labelled by Jev for evaluation. All Jev answers are cached in `experiments/cache/banking77.jsonl`, so re-runs are free; the cache ships with the repository (gzipped, completed for all 13,083 messages with `experiments/record_answers.py` on 2026-09-26), and `bash experiments/reproduce.sh` replays it without an API key.
+Jev answers recorded 2026-09-24 (`jev-latest` → `jev-1.13.0`). Replayed 2026-09-25 with the corrected calibration (joint-loss bound, fixed-sequence testing; DESIGN §7.6). The first run, with the flawed rule, got 70.6% coverage at 99.40% agreement, so the correction cost nothing here. bge-small (ONNX, CPU), target agreement 98%, audit rate 2%, `rare_classes = "wait"` (the default then), and [early thresholds](#early-thresholds-results-before-2026-12-22), so it starts sooner than a live service does. 11,083 replayed messages, with 2,000 held out and labelled by Jev for evaluation. All Jev answers are cached in `experiments/cache/banking77.jsonl`, so re-runs are free; the cache ships with the repository (gzipped, completed for all 13,083 messages with `experiments/record_answers.py` on 2026-09-26), and `bash experiments/reproduce.sh` replays it without an API key.
 
 | Measure | Result |
 |---|---|
@@ -233,7 +321,7 @@ Jev answers recorded 2026-09-24 (`jev-latest` → `jev-1.13.0`). Replayed 2026-0
 | Student path throughput (held-out, CPU) | 129 rows/s, encoder-bound at 7 ms/text on this machine (Jev's published limit: 20 rows/s; measured 190/s, see below) |
 | Wall-clock for the whole replay | 11 min |
 
-**Reproduction (2026-10-18).** `bash experiments/reproduce.sh` replays the shipped answers with `--teacher cached`: held-out coverage **61.7%**, system agreement **99.40%**, accuracy against the dataset's labels 78.8% (Jev: 78.5%), 7,578 cache hits and no misses. A fresh environment built from `uv.lock` gives the same. The replay is deterministic since the train/calibration split is seeded from the config (before, from the store's file path). On 2026-09-26 it gave 71.9% at 99.50%, with `rare_classes = "wait"`, the default until 0.3.4 (see "Rare classes: defer or wait"). Four earlier replays of the same stream with different splits, also with `wait`, gave 66.8–70.7% coverage at 99.45–99.65% agreement: the split moves coverage by a few points, and agreement stays inside the contract every time.
+**Reproduction (2026-12-22).** `bash experiments/reproduce.sh` replays the shipped answers with `--teacher cached` and the defaults, as the benchmark's seed 0 does, and gives the same: held-out coverage **62.9%**, system agreement **99.65%**, accuracy against the dataset's labels 78.8% (Jev: 78.5%), 8,729 cache hits and no misses. The replay is deterministic since the train/calibration split is seeded from the config (before, from the store's file path). With `--early` it gives 61.7% at 99.40%, the numbers published from 2026-10-18 to 2026-12-22 (then, a fresh environment built from `uv.lock` gave the same). On 2026-09-26 it gave 71.9% at 99.50%, with `rare_classes = "wait"`, the default until 0.3.4 (see "Rare classes: defer or wait"). Four earlier replays of the same stream with different splits, also with `wait`, gave 66.8–70.7% coverage at 99.45–99.65% agreement: the split moves coverage by a few points, and agreement stays inside the contract every time.
 
 With a live teacher, coverage came out higher than with the "oracle" labels and the same encoder (65.7%). A plausible explanation, not tested: a model's labels are more consistent with the surface of the text than human labels, so they're easier to reproduce.
 
@@ -298,12 +386,20 @@ Measured on 2026-10-17 against `jev-1.14.0`, released on 2026-10-14 as `jev-prev
   often unsure (below 0.6 on 12.2% and 11.8%). The changes are where Jev is unsure: where either answer was below 0.6
   (16% of messages), they agreed on 69%. Where both were at least 0.9 sure (45% of the 8,085 messages both answered),
   they agreed on every one.
-- **So a 1.13 student can't serve 1.14.** It would disagree with 1.14 on about 5% of requests, more than the 2%
-  budget. That is why `teacher_change = "fallback"` (the default) sends everything to Jev until a 1.14 student passes
-  shadow: at least about 3,500 requests per task with the default settings ([compatibility](compatibility.md)).
-- **A 1.14 student.** The benchmark's Banking77 replay, live against 1.14 (`run.py --teacher jev --jev-model
-  jev-1.14.0 --encoder small --backend onnx`), with the same code and settings as the same replay of 1.13's recorded
-  answers:
+- **A 1.13 student would still have met the target on 1.14.** The student forwards most of the messages Jev is unsure
+  about, and those are where the versions differ. `python experiments/version_change.py` (2026-12-22) trains 10
+  students on 1.13's answers with the default settings (4,000 rows to train, 1,000 to calibrate), leaves them as they
+  are, and compares them with both versions on the 2,000 held-out messages. They answered 68.3% of messages, and gave
+  another answer than 1.14 on **1.0%** of all of them (at most 1.85%; the budget is 2%), against 0.8% for 1.13 itself.
+  On what they answered, the two versions agree on 99.0%. Until 0.6.3 this page said such a student would miss on
+  about 5% of requests; that is how often the two versions of Jev differ, not the student.
+- **The default still starts over.** One task and one release don't say what the next one changes, and nothing has
+  checked the student against the new version when it arrives. `teacher_change = "fallback"` sends everything to Jev
+  until a student of the new version passes shadow: at least about 3,500 requests per task with the default settings
+  ([compatibility](compatibility.md)). `"audit"` keeps the old student answering, with more audits, meanwhile.
+- **A 1.14 student.** A Banking77 replay live against 1.14 (`run.py --teacher jev --jev-model jev-1.14.0 --encoder
+  small --backend onnx --early`), next to the same replay of 1.13's recorded answers, both with
+  [early thresholds](#early-thresholds-results-before-2026-12-22):
 
 | Answers from | First student after | Coverage (held out) | Agreement (held out) | Jev latency (mean) |
 |---|---|---|---|---|
@@ -316,12 +412,9 @@ coverage moves by several points between retrains and splits (see "Banking77 aga
 ([answers-2026-10-17](https://github.com/tomerglick57/Jevstiller/releases/tag/answers-2026-10-17)): unpacked into
 `experiments/cache/`, the same command with `--teacher cached` reproduces the 1.14 row exactly, without a key.
 
-Both runs use the default settings, as do the tables above (`rare_classes = "defer"`; see "Rare classes: defer or
-wait").
-
 ## Replays with a perfect ("oracle") teacher
 
-Upper bounds on distillation (the hidden labels play the teacher). `python experiments/run.py --dataset <d> --teacher oracle --encoder <tier>`. Measured before the 2026-09-25 calibration correction. On the live Banking77 replay the correction changed coverage by +0.1 points, so these should be close, but they have not been re-run.
+Upper bounds on distillation (the hidden labels play the teacher). `python experiments/run.py --dataset <d> --teacher oracle --encoder <tier> --early` ([early thresholds](#early-thresholds-results-before-2026-12-22)). Measured before the 2026-09-25 calibration correction. On the live Banking77 replay the correction changed coverage by +0.1 points, so these should be close, but they have not been re-run.
 
 | Dataset | Encoder | Held-out coverage | System agreement | Notes |
 |---|---|---|---|---|

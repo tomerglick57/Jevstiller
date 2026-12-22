@@ -7,14 +7,14 @@ const PRICE_PER_MTOK = 0.042; // $ per million input tokens, TypeSafe's models p
 const AUDIT = 0.02; // share of all traffic always sent to Jev (configuration reference, audit_rate)
 const JEV_MS = 300; // Jev's median per answer at every load we tried (benchmarks, "Live Jev")
 const LOCAL_MS = 16; // median local answer on CPU, encoder included (benchmarks, "Proxy")
-const WARMUP = 2500; // Jev answers a question needs before its first local answer: 1,000 to train, 500 to calibrate, 1,000 in shadow
-// Held-out coverage and agreement with Jev at a 98% target, default settings (benchmarks, "Quality", 2026-10-18)
+const WARMUP = 3500; // requests before a question's first local answer: 2,500 until 500 (one in five) are held out to calibrate, 1,000 in shadow
+// Held-out coverage and agreement with Jev at a 98% target, default settings (benchmarks, "Quality", 2026-12-22)
 const TASKS = [
-	{ id: 'banking77', label: 'Banking77: 77 customer-support intents', coverage: 0.617, agreement: 0.994 },
-	{ id: 'clinc150', label: 'CLINC150: 150 intents and "other"', coverage: 0.651, agreement: 0.9965 },
-	{ id: 'agnews', label: 'AG News: 4 topics', coverage: 0.742, agreement: 0.9975 },
-	{ id: 'tweet-sentiment', label: 'TweetEval sentiment: 3 classes', coverage: 0.193, agreement: 0.988 },
-	{ id: 'tweet-offensive', label: 'TweetEval offensive: yes/no', coverage: 0.213, agreement: 0.9955 },
+	{ id: 'banking77', label: 'Banking77: 77 customer-support intents', coverage: 0.664, agreement: 0.9923 },
+	{ id: 'clinc150', label: 'CLINC150: 150 intents and "other"', coverage: 0.719, agreement: 0.9880 },
+	{ id: 'agnews', label: 'AG News: 4 topics', coverage: 0.793, agreement: 0.9934 },
+	{ id: 'tweet-sentiment', label: 'TweetEval sentiment: 3 classes', coverage: 0.200, agreement: 0.9880 },
+	{ id: 'tweet-offensive', label: 'TweetEval offensive: yes/no', coverage: 0.255, agreement: 0.9895 },
 	{ id: 'custom', label: 'Custom: enter a local share', coverage: 0.5, agreement: 0.98 },
 ];
 const consts = { PRICE_PER_MTOK, AUDIT, JEV_MS, LOCAL_MS, WARMUP, TASKS };

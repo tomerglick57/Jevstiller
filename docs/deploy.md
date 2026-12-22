@@ -116,10 +116,12 @@ docker run -e JEVSTILLER_IMAGES=siglip -p 8080:8080 -v jevstiller-data:/data jev
 
 - **What is learned:** one image per request, as the whole state or one top-level field of it, with `choice` and yes/no
   questions. Everything else is forwarded ([coverage](coverage.md)).
-- **Many classes start slowly:** a class is answered locally only once the student has 50 of Jev's answers for it
-  (`min_samples_per_class`), about 62 × N requests for N equally common classes. Over 6,444 requests, 101 dishes
-  reached 3.6% local over the last 1,000 (27% with `min_samples_per_class = 10`, but the local answers then agreed
-  only 96% with Jev); over 8,559, 16 document types reached 38%. Text questions with many classes behave the same.
+- **What to expect:** the first local answer after about 3,500 requests, as with text. In replays with the default
+  settings and so400m, 27% of the last 1,000 of 5,444 requests were answered locally for a question with 101 dishes,
+  and 39% of the last 1,000 of 7,559 for one with 16 document types
+  ([experiments](https://github.com/tomerglick57/Jevstiller/blob/main/experiments/README.md)). Until 0.6.3 the 101
+  dishes reached 3%, because a class needed 50 of Jev's answers before the student could give it; now it needs 5
+  (`min_samples_per_class`).
 - **Speed:** on an RTX 3090, so400m takes ~33 ms per image (~21 ms batched) and ~2 GB of GPU memory; on 4 CPU cores
   SigLIP B/16 takes ~130 ms.
   Jev takes ~300 ms, text ~10 ms.

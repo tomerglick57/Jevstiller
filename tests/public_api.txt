@@ -10,7 +10,7 @@ module jevstiller
       def time_per_text_s(self) -> 'float'
   class jevstiller.CachedTeacher(inner, path)
       def classify(self, texts: 'Sequence[State]', task: 'Task') -> 'list[TeacherOutput | Exception]'
-  class jevstiller.Config(confidence: 'float' = 0.95, audit_rate: 'float' = 0.02, audit_rate_shadow: 'float' = 0.1, audit_rate_elevated: 'float' = 0.1, calib_fraction: 'float' = 0.2, audit_calib_fraction: 'float | None' = None, min_train_samples: 'int' = 1000, min_samples_per_class: 'int' = 50, min_calib_samples: 'int' = 500, min_new_samples: 'int' = 2000, keep_versions: 'int' = 3, shadow_min_samples: 'int' = 1000, ood_quantile: 'float' = 0.99, ood_k: 'int' = 10, ood_max_ref: 'int' = 5000, max_train_samples: 'int' = 50000, max_calib_samples: 'int' = 20000, keep_local_rows: 'int' = 10000, drift_window: 'int' = 500, drift_min_samples: 'int' = 200, drift_margin: 'float' = 0.0, drift_check_every: 'int' = 20, mode: 'str' = 'auto', training: 'str' = 'background', maintenance_interval_s: 'float' = 1.0, train_threads: 'int' = 2, teacher_change: 'str' = 'fallback', teacher_change_confirm: 'int' = 20, rare_classes: 'str' = 'defer', store_text: 'bool' = True, seed: 'int' = 0, student_epochs: 'int' = 2000, label_target: 'str' = 'probs', importance_weighting: 'bool' = True, weight_power: 'float' = 0.5, max_weight: 'float' = 20.0, fit_headroom: 'float' = 0.15, student_l2: 'float' = 1e-06, student_patience: 'int' = 4, min_free_disk_mb: 'float' = 1024) -> None
+  class jevstiller.Config(confidence: 'float' = 0.95, audit_rate: 'float' = 0.02, audit_rate_shadow: 'float' = 0.1, audit_rate_elevated: 'float' = 0.1, calib_fraction: 'float' = 0.2, audit_calib_fraction: 'float | None' = None, min_train_samples: 'int' = 1000, min_samples_per_class: 'int' = 5, min_calib_samples: 'int' = 500, min_new_samples: 'int' = 2000, keep_versions: 'int' = 3, shadow_min_samples: 'int' = 1000, ood_quantile: 'float' = 0.99, ood_k: 'int' = 10, ood_max_ref: 'int' = 5000, max_train_samples: 'int' = 50000, max_calib_samples: 'int' = 20000, keep_local_rows: 'int' = 10000, drift_window: 'int' = 500, drift_min_samples: 'int' = 200, drift_margin: 'float' = 0.0, drift_check_every: 'int' = 20, mode: 'str' = 'auto', training: 'str' = 'background', maintenance_interval_s: 'float' = 1.0, train_threads: 'int' = 2, teacher_change: 'str' = 'fallback', teacher_change_confirm: 'int' = 20, rare_classes: 'str' = 'defer', store_text: 'bool' = True, seed: 'int' = 0, student_epochs: 'int' = 2000, label_target: 'str' = 'probs', importance_weighting: 'bool' = True, weight_power: 'float' = 0.5, max_weight: 'float' = 20.0, fit_headroom: 'float' = 0.15, student_l2: 'float' = 1e-06, student_patience: 'int' = 4, min_free_disk_mb: 'float' = 1024) -> None
       field confidence: float
       field audit_rate: float
       field audit_rate_shadow: float
@@ -76,6 +76,7 @@ module jevstiller
       def set_confidence_floor(self, floor: 'float | None') -> 'None'
       def set_cutoffs(self, cutoffs: 'Sequence[float] | float') -> 'None'
       def set_mode(self, mode: 'str') -> 'None'
+      def set_target(self, target_agreement: 'float') -> 'None'
       def status(self) -> 'Status'
       def train_now(self) -> 'TrainReport'
       def versions(self) -> 'list[dict]'
@@ -108,7 +109,7 @@ module jevstiller
       field modality: str
       property local
   jevstiller.State = str | dict | list
-  class jevstiller.Status(task: 'str', task_version: 'str', mode: 'str', audit_rate: 'float', production: 'str | None', shadow: 'str | None', requests: 'int', served_by_student: 'int', served_by_teacher: 'int', channels: 'dict', student_share: 'float', teacher_share: 'float', audit_n: 'int', audit_agreement: 'float | None', audit_agreement_lb: 'float | None', audit_agreement_ub: 'float | None', target_agreement: 'float', teacher_calls: 'int', teacher_calls_avoided: 'int', teacher_cost_usd: 'float', teacher_cost_avoided_usd: 'float', labelled_train: 'int', labelled_calib: 'int', policy: 'dict | None', events: 'list' = <factory>, teacher_errors: 'int' = 0, teacher_model: 'str | None' = None, readiness: 'dict | None' = None, confidence_floor: 'float | None' = None, kind: 'str' = 'choice', cutoffs: 'tuple | None' = None) -> None
+  class jevstiller.Status(task: 'str', task_version: 'str', mode: 'str', audit_rate: 'float', production: 'str | None', shadow: 'str | None', requests: 'int', served_by_student: 'int', served_by_teacher: 'int', channels: 'dict', student_share: 'float', teacher_share: 'float', audit_n: 'int', audit_agreement: 'float | None', audit_agreement_lb: 'float | None', audit_agreement_ub: 'float | None', target_agreement: 'float', teacher_calls: 'int', teacher_calls_avoided: 'int', teacher_cost_usd: 'float', teacher_cost_avoided_usd: 'float', labelled_train: 'int', labelled_calib: 'int', policy: 'dict | None', events: 'list' = <factory>, teacher_errors: 'int' = 0, teacher_model: 'str | None' = None, readiness: 'dict | None' = None, confidence_floor: 'float | None' = None, kind: 'str' = 'choice', cutoffs: 'tuple | None' = None, audit_local_n: 'int' = 0, local_disagreement: 'float | None' = None, local_disagreement_lb: 'float | None' = None, local_disagreement_ub: 'float | None' = None) -> None
       field task: str
       field task_version: str
       field mode: str
@@ -140,6 +141,10 @@ module jevstiller
       field confidence_floor: float | None
       field kind: str
       field cutoffs: tuple | None
+      field audit_local_n: int
+      field local_disagreement: float | None
+      field local_disagreement_lb: float | None
+      field local_disagreement_ub: float | None
       def report(self, events: 'bool' = True) -> 'str'
   class jevstiller.SyntheticTeacher(world: 'SyntheticWorld', temperature: 'float' = 0.7, noise: 'float' = 0.5, price_per_mtok: 'float' = 0.042, noul_positive: 'Sequence[str]' = ())
       def answer(self, text: 'str', task: 'Task') -> 'TeacherOutput'

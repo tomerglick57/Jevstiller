@@ -87,6 +87,17 @@ def _fit(X, Y, w, Xc, yc, budget, delta, ood_quantile, ood_k, epochs, l2, patien
     fit = student.fit(X, Y, epochs=epochs, l2=l2, seed=seed, sample_weight=w, patience=patience)
     ood = KnnOOD(ood_k)
     ood.fit(X, max_ref=ood_max_ref, seed=seed, y=Y.argmax(axis=1))
+    # the OOD cutoff comes from the training data, the candidates from a fixed grid: the calibration rows
+    # only test, which is what makes the bound hold (calibrate.fit_policy)
+    policy, agree, acc = _calibrate(student, ood, Xc, yc, budget, delta, ood.threshold(ood_quantile, seed=seed), labels,
+                                    deferred_labels, yc_conf, confidence_floor, cutoffs, Yc)
+    return Candidate(student, ood, policy, fit, float(agree.mean()), int(acc.sum()), int((acc & ~agree).sum()))
+
+
+def _calibrate(student, ood, Xc, yc, budget, delta, ood_threshold, labels, deferred_labels, yc_conf,
+               confidence_floor, cutoffs, Yc) -> tuple[RoutingPolicy, np.ndarray, np.ndarray]:
+    """A trained student's routing policy for `budget`, tested on calibration rows. Also returns, per row, whether the
+    student agrees with the teacher and whether the policy lets it answer."""
     Pc = student.predict_proba(Xc)
     pred = None
     if cutoffs is not None:                              # a yes/no task: the same outcome as the teacher's probability
@@ -105,13 +116,23 @@ def _fit(X, Y, w, Xc, yc, budget, delta, ood_quantile, ood_k, epochs, l2, patien
         if pred is None:
             pred = np.array(labels, dtype=object)[Pc.argmax(axis=1)]
         eligible = ~np.isin(pred, deferred_labels)
-    # the OOD cutoff comes from the training data, the candidates from a fixed grid: the calibration rows
-    # only test, which is what makes the bound hold (calibrate.fit_policy)
-    policy = fit_policy(conf, agree, oodc, budget, delta, ood_threshold=ood.threshold(ood_quantile, seed=seed),
-                        candidates=threshold_grid(Y.shape[1]), eligible=eligible, deferred_labels=deferred_labels,
+    policy = fit_policy(conf, agree, oodc, budget, delta, ood_threshold=ood_threshold,
+                        candidates=threshold_grid(Pc.shape[1]), eligible=eligible, deferred_labels=deferred_labels,
                         confidence_floor=confidence_floor, cutoffs=cutoffs)
-    acc = policy.accepts(conf, oodc, pred)
-    return Candidate(student, ood, policy, fit, float(agree.mean()), int(acc.sum()), int((acc & ~agree).sum()))
+    return policy, agree, policy.accepts(conf, oodc, pred)
+
+
+def refit_policy(student: LinearStudent, ood: KnnOOD, policy: RoutingPolicy, Xc: np.ndarray, yc: np.ndarray, *,
+                 budget: float, delta: float, labels: list[str], yc_conf: np.ndarray, Yc: np.ndarray,
+                 threads: int = 0) -> RoutingPolicy:
+    """The routing policy of an already trained version for another disagreement budget: its confidence threshold is
+    picked again on the calibration rows (`Xc`, `yc`, `yc_conf`, `Yc`: see `fit_candidate`). No version ever trains on
+    calibration rows, so they test this one as they did when it was new. Everything else the version was built with
+    stays: its OOD cutoff, the rare classes it leaves to the teacher, and the confidence floor or cut-offs that say
+    what counts as disagreeing."""
+    with threadpool_limits(limits=threads or None, user_api="blas"):
+        return _calibrate(student, ood, Xc, yc, budget, delta, policy.ood_threshold, labels, policy.deferred_labels,
+                          yc_conf, policy.confidence_floor, policy.cutoffs, Yc)[0]
 
 
 @dataclass
