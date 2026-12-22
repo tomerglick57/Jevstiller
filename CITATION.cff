@@ -12,12 +12,12 @@ abstract: >-
   confidence, the share of all requests answered locally and differently from Jev stays within the budget
   (2% by default). A permanent random audit of live traffic re-checks the bound, with automatic fallback to Jev
   and retraining on drift or a change of the upstream model. On five public text classification tasks replayed
-  against Jev's recorded answers, 22% to 80% of requests are answered locally at 98.7% to 99.7% agreement.
+  against Jev's recorded answers, 20% to 79% of requests are answered locally at 98.8% to 99.3% agreement.
 authors:
   - family-names: Glick
     given-names: Tomer
-version: 0.6.3
-date-released: 2026-12-14
+version: 0.7.0
+date-released: 2026-12-23
 license: Apache-2.0
 repository-code: "https://github.com/tomerglick57/Jevstiller"
 url: "https://jevstiller.pages.dev"

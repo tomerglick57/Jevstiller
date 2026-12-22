@@ -90,6 +90,15 @@ and its own Jev key.
 - **New setting `audit_calib_fraction`:** the share of audited requests that goes to calibration. At `1.0`, replays
   of the benchmark tasks answered 2.2 points more of their requests locally on average; the default is unchanged.
 
+**0.7.0:**
+- **New installs start again:** the text encoder works with tokenizers 1.0, which had stopped the proxy at startup
+  after a fresh `pip install` on Python 3.11 or newer.
+- **A changed target applies at once,** without a retrain. Before, a raised one could stay ignored for good.
+- **Questions with many labels are answered locally much sooner:** a label needs 5 training examples, not 50. In
+  replays of CLINC150 (150 intents), 41% of 10,000 messages were answered locally rather than 3%.
+- **The status shows how often local answers differ from Jev,** and the benchmarks are measured with the default
+  settings, six replays per task.
+
 ## Next
 
 - **A tolerance for yes/no answers.** Since 0.5 a `noul` answer is covered for its side of your cut-off. For

@@ -1,17 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 — 2026-12-23
+
+New installs start again: tokenizers 1.0 had stopped the proxy at startup after a fresh `pip install` on Python 3.11 or newer. A changed target now applies at once, questions with many labels are answered locally much sooner, and the status shows how often local answers differ from Jev.
+
+**Upgrading from 0.6.x:**
+- **A target you raised on an earlier release now counts.** Until now it was shown but not followed. It is applied when its question is next used, so that question may answer less locally than before.
+- **Rare labels are answered locally sooner.** Models already in production keep the labels they have; the next retrain uses the new minimum of 5 training examples. To keep the old one, set `min_samples_per_class = 50` under `[engine]`. A value already set in your own configuration stays.
+- **`mode` can say `teacher_only` where it said `cascade`,** so check any alert that reads it.
 
 - **Fixed: after a fresh `pip install` on Python 3.11 or newer, the proxy stopped at startup** with `AttributeError: 'tokenizers.Tokenizer' object has no attribute 'enable_truncation'`. tokenizers 1.0.0, released on 2026-12-15, replaced the calls the text encoder made. It now works with both the old and the new versions. They give the same token ids on every benchmark message (only some rare punctuation, mostly of historic scripts, is read differently), so models already trained stay valid.
   - On 0.6.3 and earlier: `pip install "tokenizers<1"`.
   - Not affected: the Docker image, `jevstiller[gpu]` and Python 3.10, which install an older tokenizers.
 - **A new target takes effect at once.** Changing a question's target (`jevstiller admin target`, the admin API, `TaskManager.set_target`) changed what the status reported and what the next model was trained for, but the model in production kept answering at the threshold picked for the old target. A raised target could stay ignored for good: a model checked against a stricter target answers fewer requests, and a new model that answers fewer than the one in production was rejected. This affects every earlier release.
   - The production model's threshold is now picked again for the new target, on the same calibration rows, with no retraining. After a raise, nothing is answered locally until that is done, usually a second or two. If no threshold meets the new target, every request goes to Jev until a model that meets it has trained and passed shadow; the status and the status page say so.
-  - **After upgrading,** a target raised on an earlier release is applied when its question is next used, so that question may answer less locally than before.
   - A model still training or in shadow for the old target is dropped, and another trains.
   - Python API: `Jevstiller.set_target`. Tests in `tests/test_target.py`.
 - **Questions with many labels are answered locally much sooner.** `min_samples_per_class`, the training examples a label needs before the local model may answer with it, is now 5 (was 50). Over six replays of CLINC150 (150 intents and "other"), 41% of the 10,000 messages were answered locally rather than 3%, and 72% rather than 21% could be by the end; of Banking77's 11,083 (77 intents), 42% rather than 26%. Agreement with Jev averaged 98.8% and 99.2%, against a 98% target. Labels with 5 to 9 training examples were answered as reliably as the others (docs/benchmarks.md, "The per-class minimum"; `experiments/rare_labels.py`).
-  - Models already in production keep the labels they have; the next retrain uses the new minimum. A value set in your own configuration stays.
   - The agreement bound holds at any minimum, because it counts every request, whatever its label. It doesn't hold for each label on its own: raise the minimum if a wrong answer on a rare label costs you more.
 - **The status shows how often local answers differ from Jev.** The target counts differing answers among all requests, the forwarded ones included, so among the local answers alone the share can be higher: at a 98% target with a tenth of requests answered locally, up to a fifth of them could differ. `jevstiller admin status`, the admin API and the status page now show that share too, with its interval, measured on the audited requests.
   - Python API: `Status` has `audit_local_n`, `local_disagreement`, `local_disagreement_lb` and `local_disagreement_ub`. Tests in `tests/test_local_disagreement.py`.
