@@ -31,16 +31,18 @@ updates:
         patterns: ["*"]
   # The Python packages: uv.lock (what the image installs) and the hash-pinned build tools (build-requirements.in,
   # recompiled into build-requirements.txt with its hashes). Same week's cooldown, one grouped PR a month: the lock
-  # and the uv that reads it in the image build move together. `widen` leaves the minimum versions in pyproject.toml
-  # alone (CI's lowest job tests them, and they are raised by hand, as certifi's was): by default Dependabot raises
-  # them whenever it takes the project for an app rather than a library. Issue 58.
+  # and the uv that reads it in the image build move together. `increase-if-necessary` leaves the minimum versions in
+  # pyproject.toml alone (CI's lowest job tests them, and they are raised by hand, as certifi's was): by default
+  # Dependabot raises them whenever it takes the project for an app rather than a library. `widen` would do too, but
+  # GitHub refuses it for uv, and then runs nothing from this file. It checks the file only on main: after a change,
+  # read the `dependabot` check on the merge commit. Issue 58.
   - package-ecosystem: uv
     directory: /
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
-    versioning-strategy: widen
+    versioning-strategy: increase-if-necessary
     groups:
       python:
         patterns: ["*"]
