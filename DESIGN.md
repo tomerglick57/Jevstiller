@@ -734,7 +734,7 @@ Also: agreement bound over time with the target as a horizontal line; per-versio
 
 ## 12. Engineering principles
 
-- **Python ≥ 3.10**, typed, one package: `jevstiller`.
+- **Python ≥ 3.11**, typed, one package: `jevstiller`.
 - **CPU is the default target; GPU is a first-class option, not an afterthought.** The only heavy compute is the encoder. On CPU it runs through ONNX Runtime; on NVIDIA through the torch backend (the `[gpu]` extra, picked automatically when CUDA is available) or `onnxruntime-gpu` — overridable with `device: auto|cpu|cuda`. The head (train and infer) is numpy on CPU and is fast enough there; a torch head on GPU would only be for the optional MLP *(roadmap)*. CI runs on CPU; the GPU path was checked by hand on an RTX 3090 (the backends' embeddings agree to 1e-6 cosine, §7.3).
 - **One install for most people** (since 0.3.2): `pip install jevstiller` brings the loop (`numpy`, `threadpoolctl` to cap BLAS threads, stdlib `sqlite3`), the proxy (Starlette, uvicorn, httpx), the default encoder (ONNX Runtime, where it ships builds) and the Jev adapter (`typesafe-sdk`). Extras: `[gpu]` (PyTorch + transformers encoders) and `[dev]` (tests, lint).
 - **Deterministic.** Seeded training and seeded per-request train/calibration splits (from the config seed and the task version), pinned encoder by content hash, pinned teacher model version, immutable student versions. Same store + same config ⇒ same student.

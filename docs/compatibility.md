@@ -7,7 +7,7 @@ What Jevstiller works with, what callers see, and what a version number promises
 
 | | Tested with |
 |---|---|
-| TypeSafe SDK | `typesafe-sdk` 0.7.5 (the version in `uv.lock` and the image) and 0.7.6, with both sync and async clients. CI runs the unmodified SDK against the proxy over real HTTP: the newest release (0.7.6 on 2026-11-29) on Python 3.10 to 3.14, and 0.7.1, the version `pip install jevstiller` requires at least (for the Jev adapter). From 0.7.5 the SDK compresses request bodies of 1 KiB or more with zstd (always on Python 3.14, with its `zstd` extra before); the proxy reads them (below). 0.7.5's image requests (1, 6 and 20 MiB) were checked by hand on 2026-10-16, through the proxy to a stub Jev. |
+| TypeSafe SDK | `typesafe-sdk` 0.7.5 (the version in `uv.lock` and the image) and 0.7.6, with both sync and async clients. CI runs the unmodified SDK against the proxy over real HTTP: the newest release (0.7.6 on 2026-11-29) on Python 3.11 to 3.14, and 0.7.1, the version `pip install jevstiller` requires at least (for the Jev adapter). From 0.7.5 the SDK compresses request bodies of 1 KiB or more with zstd (always on Python 3.14, with its `zstd` extra before); the proxy reads them (below). 0.7.5's image requests (1, 6 and 20 MiB) were checked by hand on 2026-10-16, through the proxy to a stub Jev. |
 | Jev | `jev-1.13.0`, which `jev-latest` resolved to on 2026-09-24 and 2026-09-25: a live replay ([benchmarks](benchmarks.md)) and recorded wire responses (`tests/fixtures/jev/`) that every test run replays through the proxy. `jev-1.14.0` (released 2026-10-14 as `jev-preview`), tested live on 2026-10-17: its answers have the same fields, types and headers as 1.13's (`tests/fixtures/jev/*_jev-1.14.0.json`, replayed through the proxy by every test run), and a Banking77 replay against it ([benchmarks](benchmarks.md#jev-114)) |
 | TypeSafe JavaScript SDK | Not tested. It speaks the same HTTP API, so it should work; nothing in CI checks it. |
 | Other clients | Anything that speaks Jev's HTTP API. The proxy doesn't depend on the SDK; the SDK only needs `TYPESAFE_BASE_URL` (or `base_url=`) pointed at it. |
@@ -74,7 +74,7 @@ With the floor set, a local answer stands for "Jev would have given this label w
 
 | | Supported |
 |---|---|
-| Python | 3.10 to 3.14. CI tests every version, plus the lowest allowed version of each dependency. |
+| Python | 3.11 to 3.14. CI tests every version, plus the lowest allowed version of each dependency. |
 | Linux | Tested (CI, and the container image) |
 | macOS | Expected to work; not tested in CI |
 | Windows | Not tested. Run the container, or use WSL. |

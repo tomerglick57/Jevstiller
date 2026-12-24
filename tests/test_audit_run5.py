@@ -1,6 +1,7 @@
 """Regression tests for security audit run 5 (2026-10-24). See docs/security.md."""
 import base64
 import contextlib
+import io
 import json
 import os
 import socket
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import tracemalloc
 import types
 import zlib
 
@@ -269,6 +271,45 @@ def test_pngs_with_many_chunks_before_their_pixels_are_refused():
     ztxt = b"zTXtk\x00\x00" + zlib.compress(b"x" * 1000)
     assert check_image(_png_with(ztxt, 2)).ok
     assert not check_image(_png_with(ztxt, 9)).ok
+
+
+def _jpeg_with_exif(exif: bytes) -> bytes:
+    """A 400 x 400 JPEG with this EXIF, in as many segments as it takes (Pillow joins them)."""
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (400, 400)).save(buf, "JPEG")
+    segments = [b"Exif\0\0" + exif[i:i + 65_000] for i in range(0, len(exif), 65_000)]
+    return (buf.getvalue()[:2] + b"".join(b"\xff\xe1" + struct.pack(">H", len(s) + 2) + s for s in segments)
+            + buf.getvalue()[2:])
+
+
+def _exif_tags(n: int, size: int) -> bytes:
+    """EXIF with `n` tags that all point at the same `size` bytes."""
+    tags = b"".join(struct.pack("<HHLL", tag, 7, size, 8) for tag in range(1, n + 1))
+    return b"II*\0" + struct.pack("<LH", 8, n) + tags + bytes(4 + size)
+
+
+@pytest.mark.filterwarnings("ignore:Tag data larger than file")
+def test_exif_tags_that_share_their_bytes_are_not_each_copied():
+    """Open item: Pillow reads a JPEG's EXIF when it opens the file. Before 13 it copied every tag's bytes, also where
+    they all point at one block: 2,000 tags in a 222 KiB file took ~380 MiB."""
+    check_image(_jpeg_with_exif(_exif_tags(1, 100)))         # the first EXIF imports Pillow's reader: not counted
+    data = _jpeg_with_exif(_exif_tags(500, 100_000))         # 109 kB; 50 MB if every tag is copied
+    tracemalloc.start()
+    try:
+        check_image(data)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 2_000_000
+
+
+@pytest.mark.filterwarnings("ignore:Tag data larger than file")
+def test_jpegs_with_many_exif_segments_are_refused():
+    """Open item: 65,535 tags (13 segments) took 0.5 s of CPU per check, on Pillow 13 too."""
+    assert check_image(_jpeg_with_exif(_exif_tags(100, 100))).ok
+    assert not check_image(_jpeg_with_exif(_exif_tags(65_535, 100))).ok
+    assert not check_image(_jpeg_with_exif(b"Exif\0\0" * 100)).ok      # quadratic in their number before Pillow 13
 
 
 def test_connection_cannot_drop_the_bearer(tmp_path):

@@ -79,9 +79,11 @@ audited this path (below).
   properly parsed parameter; an image with two sources or bytes after its end), is forwarded to Jev as it is. So is
   a JSON body with more than 50,000 items, before it is parsed.
 - **Decoding.** An image's header is checked against Jev's own limits first: PNG or JPEG (the only formats Pillow
-  tries), not animated, 280–1,568 px a side, 78,400–2,458,624 px, 16 MiB, and for a PNG at most 256 chunks before
-  its pixels and 8 compressed ones. Only then is it decoded, in the image encoder's worker thread. A decoding failure
-  forwards that request; other requests in the same batch are encoded on their own.
+  tries), not animated, 280–1,568 px a side, 78,400–2,458,624 px, 16 MiB, for a PNG at most 256 chunks before
+  its pixels and 8 compressed ones, and for a JPEG at most 4 EXIF segments. Only then is it decoded, in the image
+  encoder's worker thread. A decoding failure forwards that request; other requests in the same batch are encoded on
+  their own. The server doesn't start with images on and a Pillow older than 13: there, reading a JPEG's header could
+  take far more memory or time than its size.
 - **Storage.** Image bytes are never stored. A row keeps the state with the image replaced by its SHA-256 and the
   image's embedding, as with `store_text = false` for text.
 
@@ -235,4 +237,4 @@ Also fixed: the image encoder is closed on shutdown.
 - The engine LRU is shared by all tenants: another tenant's questions can still make a task reload often (now without effect on its audit, at ~4 ms of CPU per reload).
 - After a restart without `images`, the admin API returns 500 for image tasks (a trusted caller; no state is changed). Fixed in 0.6.1: such a task is listed with the reason it can't load, and the calls that would load it answer 409.
 - `HF_HUB_OFFLINE` in the Dockerfile follows `PRELOAD_ENCODER` only, not `PRELOAD_IMAGES`; Hub downloads aren't pinned to a revision. The first half is fixed in 0.6.1: an image with a model baked in is offline, a model it runs with but lacks stops it at start saying so, and `PRELOAD_IMAGES` needs `PRELOAD_ENCODER` (deploy.md, "Models and the network"). The second half is fixed in 0.6.3: every model jevstiller ships is downloaded at a pinned commit (deploy.md, "Models and the network").
-- The `pillow`, `torch` and `transformers` floors in `pyproject.toml` allow versions with published advisories (none reachable through the image path as far as the audit found).
+- The `pillow`, `torch` and `transformers` floors in `pyproject.toml` allow versions with published advisories (none reachable through the image path as far as the audit found). That was wrong for Pillow before 13, because the audit ran on 13.0.0: with an older one, checking a JPEG's header could take ~380 MiB for a 222 KiB file, or CPU time that grows with the square of its EXIF's length (GHSA-wqgw-9xfh-qf2g, GHSA-g4qv-2jxx-769h). It took images turned on and a key Jev accepts. Fixed after 0.7.0: images need Pillow 13, which the server checks at start, and a JPEG with more than 4 EXIF segments is forwarded (65,535 EXIF tags took 0.5 s of CPU on Pillow 13 too).
