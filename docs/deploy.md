@@ -91,13 +91,14 @@ Start from `deploy/jevstiller.toml`. Every key is in [configuration.md](configur
 | Admin API and metrics | `admin_token_file` | off |
 | How close to Jev? | `target_agreement` (per task via the admin API) | 0.98 |
 | Does your code act on Jev's `confidence` (e.g. review below 0.6)? | `confidence_floor` (per task via the admin API) | none |
+| Which Jev version? Pin one: when `jev-latest` moves, every question goes back to Jev for a while ([compatibility](compatibility.md#pin-a-jev-version)). | `TYPESAFE_DEFAULT_MODEL=jev-1.16.0`, in the calling services | `jev-latest` |
 | How much CPU for training? | `train_workers` (× 2 threads each) | 2 |
 
 Secrets (`admin_token`, `access_token`) belong in files or environment variables, not flags (flags show in the process list). `jevstiller config` prints the effective settings with secrets redacted.
 
 ### Questions about images (experimental)
 
-Off by default: requests with images (Jev 1.14) are forwarded. To learn them:
+Off by default: requests with images are forwarded. To learn them:
 
 ```bash
 pip install "jevstiller[gpu,images]"        # on a GPU; "jevstiller[images]" on CPU

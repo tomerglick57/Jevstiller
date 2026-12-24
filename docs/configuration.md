@@ -87,7 +87,7 @@ The price is coverage. On the five benchmark datasets it was 4–12 points at a 
 | `drift_min_samples` | `200` | The monitor is silent below this. |
 | `drift_margin` | `0.0` | Hard fallback when the upper bound on agreement < target − margin. |
 | `drift_check_every` | `20` | Re-check drift after this many new audit answers. |
-| `teacher_change` | `"fallback"` | When the teacher's resolved model changes (e.g. `jev-latest` moves). `fallback`: all traffic to the teacher until a student of the new model passes shadow. `audit`: keep serving, raise the audit rate, retrain, and let the drift monitor decide. |
+| `teacher_change` | `"fallback"` | When the teacher's resolved model changes (e.g. `jev-latest` moves). `fallback`: all traffic to the teacher until a student of the new model passes shadow. `audit`: keep serving, raise the audit rate, retrain, and let the drift monitor decide; the old student can miss the target on the new version (2 of 10 did from Jev 1.14 to 1.16, [benchmarks](benchmarks.md#jev-116)). |
 | `teacher_change_confirm` | `20` | Consecutive answers from a new model before the lineage switches (so a gradual rollout doesn't flap). |
 
 ### Storage
@@ -231,7 +231,7 @@ Environment variables use the setting's name in upper case: `JEVSTILLER_PORT`, `
 | `spec` | `small` | `--encoder` | `small` / `base` / `large` (bge, ONNX or torch), `hash`, `onnx:<repo>`, `torch:<model>`. The bge tiers are downloaded at a pinned commit; `onnx:<repo>` and `torch:<model>` follow the repo's main branch. The Docker image bakes in `small`; another needs `--build-arg PRELOAD_ENCODER` ([deploy](deploy.md)). |
 | `backend` | `auto` | `--backend` | `onnx` / `torch` |
 | `device` | `auto` | `--device` | `cpu` / `cuda` |
-| `images` | none | `--images` | Learn questions about images (Jev 1.14, experimental, as Jev's images are). `auto`: SigLIP so400m on a GPU (PyTorch, ~33 ms an image on an RTX 3090), SigLIP B/16 elsewhere (ONNX, ~130 ms on 4 CPU cores), the way text picks PyTorch on a GPU. Or a name: `siglip-so400m` (the best overall), `siglip-384`, `siglip-large`, `siglip`, `clip`; or `onnx:<repo>`. `backend` and `device` apply to it as to text. Needs `pip install "jevstiller[images]"`, plus `jevstiller[gpu]` for PyTorch. The model downloads on first start (so400m: 3.5 GB; `siglip`'s ONNX: 372 MB); the Docker image needs it baked in (`--build-arg PRELOAD_IMAGES`, [deploy](deploy.md)). Unset: requests with images are forwarded, as before, and tasks about images are kept, unloaded. Which model does what: [coverage](coverage.md). |
+| `images` | none | `--images` | Learn questions about images (experimental, as Jev's images are). `auto`: SigLIP so400m on a GPU (PyTorch, ~33 ms an image on an RTX 3090), SigLIP B/16 elsewhere (ONNX, ~130 ms on 4 CPU cores), the way text picks PyTorch on a GPU. Or a name: `siglip-so400m` (the best overall), `siglip-384`, `siglip-large`, `siglip`, `clip`; or `onnx:<repo>`. `backend` and `device` apply to it as to text. Needs `pip install "jevstiller[images]"`, plus `jevstiller[gpu]` for PyTorch. The model downloads on first start (so400m: 3.5 GB; `siglip`'s ONNX: 372 MB); the Docker image needs it baked in (`--build-arg PRELOAD_IMAGES`, [deploy](deploy.md)). Unset: requests with images are forwarded, as before, and tasks about images are kept, unloaded. Which model does what: [coverage](coverage.md). |
 
 ### [engine] and [tasks]
 

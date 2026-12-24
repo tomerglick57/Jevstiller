@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Docs: **Jev 1.16 tested** (docs/compatibility.md; docs/benchmarks.md, "Jev 1.16").
+  - The wire format is unchanged. Recorded 1.16 responses are part of the test fixtures, and the live tests run against `jev-1.16.0` too.
+  - 1.16 changes more answers than 1.14 did. On Banking77 it gives another answer than 1.14 on 9% of messages (1.14 against 1.13: 5%). Of ten models trained on 1.14's answers, two would have missed the 98% target on 1.16. The default, `teacher_change = "fallback"`, avoids that: a question goes back to Jev until a model trained on the new version has passed its checks.
+  - Models trained on 1.16's own answers do as well as before: 68.7% answered locally by the end at 99.22% agreement (means of six replays; 1.13: 66.4% at 99.23%).
+- Docs: **pin a Jev version** (docs/compatibility.md, "Pin a Jev version"). When an alias such as `jev-latest` moves to a new version, each question asked through it goes back to Jev for at least about 3,500 requests. Set `TYPESAFE_DEFAULT_MODEL=jev-1.16.0` in the calling services to stay on one version. TypeSafe supports that one until at least 2028-12-16. Switching to a version by name starts each question over once, and settings made for a single task have to be made again.
+- Docs: current prices and aliases (`jev-latest` is 1.14, `jev-preview` is 1.16).
+- `experiments/version_change.py` compares any two Jev versions (`--old`, `--new`), and `experiments/record_answers.py --jev-model` records another version's answers.
+
 ## 0.7.0 — 2026-12-23
 
 New installs start again: tokenizers 1.0 had stopped the proxy at startup after a fresh `pip install` on Python 3.11 or newer. A changed target now applies at once, questions with many labels are answered locally much sooner, and the status shows how often local answers differ from Jev.

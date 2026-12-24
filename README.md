@@ -112,6 +112,7 @@ Services keep their own `TYPESAFE_API_KEY`; Jevstiller forwards it and never sto
 - **Until a student is ready:** requests are forwarded to Jev unchanged, and Jev's responses returned unchanged, until a task's student is trained and has passed its checks.
 - **After that:** the proxy answers what it is sure about in Jev's exact response format (`x-jevstiller-source: local` tells you which), but only for keys Jev has accepted.
 - **Always forwarded:** `Score` questions, other endpoints, and anything it does not understand.
+- **When Jev changes:** once TypeSafe moves `jev-latest` to a new version, every question asked through it goes back to Jev while a new student trains. Pin a version to avoid that: `TYPESAFE_DEFAULT_MODEL=jev-1.16.0` ([compatibility](docs/compatibility.md#pin-a-jev-version)).
 
 Performance of one process (16 vCPU, bge-small on CPU, [docs/benchmarks.md](docs/benchmarks.md)):
 - **Forwarded requests:** Jev's latency plus ~1–4 ms, and up to ~585 req/s at 256 concurrent callers.

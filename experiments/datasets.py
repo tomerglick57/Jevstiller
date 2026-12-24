@@ -18,6 +18,13 @@ def _fetch(url: str, name: str) -> Path:
     return p
 
 
+def answers_path(dataset: str, model: str = "jev-1.13.0") -> Path:
+    """Where Jev's recorded answers to a text dataset are kept: one file per model, since the key is (task version,
+    text) and another model's answer to the same text differs. 1.13's, recorded first, have no suffix."""
+    name = dataset if model == "jev-1.13.0" else f"{dataset}-{model}"
+    return Path(__file__).resolve().parent / "cache" / f"{name}.jsonl"
+
+
 def banking77() -> dict:
     base = "https://raw.githubusercontent.com/PolyAI-LDN/task-specific-datasets/master/banking_data/"
     rows = []

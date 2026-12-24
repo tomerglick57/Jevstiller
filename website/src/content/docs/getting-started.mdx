@@ -83,7 +83,7 @@ curl -si localhost:8080/v1/systemone \
   -H "Authorization: Bearer $TYPESAFE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"state": "My invoice is wrong",
-       "model": "jev-latest",
+       "model": "jev-1.16.0",
        "questions": {"team": {
          "type": "choice",
          "instructions": "Which team handles this?",
@@ -95,7 +95,7 @@ HTTP/1.1 200 OK
 x-jevstiller-source: upstream
 x-jevstiller-detail: {"team":"key_unverified"}
 ...
-{"model":"jev-1.13.0","answers":{"team":{"choice":"billing", ...
+{"model":"jev-1.16.0","answers":{"team":{"choice":"billing", ...
 ```
 
 Jev answered (`upstream`), and Jevstiller passed its answer through unchanged. `key_unverified` means this is the
@@ -128,6 +128,12 @@ r = client.system_one(
 )
 r.choices["team"].choice    # "cancellation"
 ```
+
+<Aside type="tip" title="Pin a Jev version">
+The SDK asks for `jev-latest` unless told otherwise. When TypeSafe moves it to a new version, every question goes back
+to Jev for at least about 3,500 requests while a new local model trains. `export TYPESAFE_DEFAULT_MODEL=jev-1.16.0`
+in your services keeps them on one version. See [Compatibility](/proxy/compatibility/#pin-a-jev-version).
+</Aside>
 
 <Aside title="Does your code act on confidence?">
 If it treats low-confidence answers differently (review below 0.6, say), give the proxy that number as the

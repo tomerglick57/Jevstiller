@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from datasets import LOADERS  # noqa: E402
+from datasets import LOADERS, answers_path  # noqa: E402
 from image_data import IMAGE_LOADERS, PrecomputedEncoder  # noqa: E402
 from image_jev import ImageJevTeacher, cache_path  # noqa: E402
 
@@ -175,9 +175,7 @@ def main() -> None:
                  if a.teacher == "jev" else CacheOnlyTeacher(cache, model))
         teacher = CachedTeacher(inner, cache)
     elif a.teacher in ("jev", "cached"):
-        # one cache per model: the key is (task version, text), and another model's answer to the same text differs
-        name = a.dataset if model == "jev-1.13.0" else f"{a.dataset}-{model}"
-        cache = root / "experiments" / "cache" / f"{name}.jsonl"
+        cache = answers_path(a.dataset, model)
         if a.teacher == "cached":
             inner = CacheOnlyTeacher(cache, model)
         else:

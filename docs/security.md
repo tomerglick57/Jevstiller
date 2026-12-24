@@ -69,7 +69,7 @@ Always enforced, for every path:
 
 ## Requests with images (experimental)
 
-With `[encoder] images` set, the proxy reads requests with images (Jev 1.14) instead of only forwarding them. Run 5
+With `[encoder] images` set, the proxy reads requests with images instead of only forwarding them. Run 5
 audited this path (below).
 - **Who gets read.** Only a key Jev has accepted: a new key's image request is forwarded unread, and Jev's answer
   accepts the key. At most `max_image_reads` (2) are read at once; more are forwarded.
