@@ -392,15 +392,22 @@ class Jevstiller:
 
     def _teacher_changed(self, old: str, new: str) -> None:
         """The teacher now answers from a different model: the old student's agreement with it is unknown.
-        Start a new lineage: training, calibration, shadow and audit use only the new model's answers."""
+        Start a new lineage: training, calibration, shadow and audit use only the new model's answers.
+
+        Also called each time the task is opened before a student of the new model has taken over. A candidate in
+        shadow that learned from the new model then carries on. Dropped at every start, it never got through shadow
+        in a process that stops (or a manager that unloads the task) within `shadow_min_samples` requests, and
+        everything went to the teacher for good."""
         with self._state:
             self._teacher_model = new
-            self._retrain_requested = True
             if self.cfg.teacher_change == "fallback" and self._prod is not None:
                 self.forced_fallback = True
             else:
                 self._suspicious = True
-            dropped, self._shadow = self._shadow, None
+            dropped = None
+            if self._shadow is None or self._shadow.meta.get("teacher_model") != new:
+                dropped, self._shadow = self._shadow, None
+                self._retrain_requested = True
         if dropped is not None:
             self.registry.set_state(dropped.name, "rejected")
         self.store.event("teacher_changed", previous=old, current=new, action=self.cfg.teacher_change,
