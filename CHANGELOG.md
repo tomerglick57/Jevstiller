@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — 2026-12-25
 
 Jevstiller now needs Python 3.11 or later. Questions about images need Pillow 13 or later, which stops a caller's image from using up the proxy's memory. Jev 1.16 is tested, and the docs now advise pinning a Jev version.
 

@@ -99,6 +99,12 @@ and its own Jev key.
 - **The status shows how often local answers differ from Jev,** and the benchmarks are measured with the default
   settings, six replays per task.
 
+**0.8.0:**
+- **Questions about images need Pillow 13 or later,** and the server checks it at start. With an older one, a
+  caller's image could use up the proxy's memory.
+- **Python 3.11 or later.** Python 3.10 reached its end of life on 2026-10-01.
+- **Jev 1.16 is tested,** and the docs advise pinning a Jev version.
+
 ## Next
 
 - **A tolerance for yes/no answers.** Since 0.5 a `noul` answer is covered for its side of your cut-off. For

@@ -24,10 +24,10 @@ def test_serve_without_the_encoder_extra_says_what_to_install(tmp_path, monkeypa
 
 def test_serve_with_images_and_an_old_pillow_says_what_to_upgrade(tmp_path, monkeypatch):
     """`pip install -U jevstiller` keeps the Pillow that is there. Before 13 it isn't safe with callers' images."""
-    import PIL
     import uvicorn
 
     from jevstiller import _cli as cli
+    PIL = pytest.importorskip("PIL")                   # the release job tests the wheel without Pillow
     monkeypatch.setattr(PIL, "__version__", "12.3.0")
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: None)
     with pytest.raises(SystemExit) as e:
