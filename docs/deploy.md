@@ -104,6 +104,8 @@ pip install "jevstiller[gpu,images]"        # on a GPU; "jevstiller[images]" on 
 jevstiller serve --images auto              # or [encoder] images = "auto"; JEVSTILLER_IMAGES=auto
 ```
 
+Images need Pillow 13 or later: older versions aren't safe with callers' images ([security](security.md#requests-with-images-experimental)). Upgrading `jevstiller` without the extra keeps the Pillow you have; with one that is too old, the server stops at start and says so.
+
 `auto` takes the best overall model, SigLIP so400m, on a GPU, and SigLIP B/16 on CPU, where so400m takes ~3.6 s an
 image, more than Jev. Name a model to pin it ([configuration](configuration.md)).
 

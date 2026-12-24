@@ -120,7 +120,8 @@ def image_choice(spec: str, backend: str = "auto", cuda: bool = False, torch: bo
 
 
 def load_image_encoder(spec: str = "auto", backend: str = "auto", device: str = "auto", **kw):
-    """An image encoder (`image_choice`). Needs `jevstiller[images]`, and `jevstiller[gpu]` for PyTorch."""
+    """An image encoder (`image_choice`). Needs `jevstiller[images]` (Pillow 13 or later), and `jevstiller[gpu]` for
+    PyTorch."""
     cuda = has_torch = False
     if device in ("auto", "cuda") and backend in ("auto", "torch"):
         try:
@@ -130,7 +131,8 @@ def load_image_encoder(spec: str = "auto", backend: str = "auto", device: str = 
             pass
     name, backend, weights = image_choice(spec, backend, cuda, has_torch)
     try:
-        import PIL  # noqa: F401
+        from ._image import require_pillow
+        require_pillow()
         if backend == "torch":
             from ._image import TorchImageEncoder
             enc = TorchImageEncoder(weights, device="cuda" if cuda and device != "cpu" else "cpu", **kw)
