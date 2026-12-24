@@ -275,5 +275,5 @@ module jevstiller.teachers
   jevstiller.teachers.TeacherOutput -> jevstiller.TeacherOutput
   def jevstiller.teachers.peakedness(probs: 'dict[str, float]') -> 'float'
 module jevstiller.teachers.jev
-  class jevstiller.teachers.jev.JevTeacher(model: 'str' = 'jev-1.13.0', api_key: 'str | None' = None, rpm: 'int' = 1100, concurrency: 'int' = 8, price_per_mtok: 'float' = 0.042, question_id: 'str' = 'label', max_retries: 'int' = 5, timeout: 'float' = 10.0)
+  class jevstiller.teachers.jev.JevTeacher(model: 'str' = 'jev-1.16.0', api_key: 'str | None' = None, rpm: 'int' = 1100, concurrency: 'int' = 8, price_per_mtok: 'float' = 0.042, question_id: 'str' = 'label', max_retries: 'int' = 5, timeout: 'float' = 10.0)
       def classify(self, texts: 'Sequence[State]', task: 'Task') -> 'list[TeacherOutput | Exception]'

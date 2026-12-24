@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+**Upgrading from 0.8.x, if you use the Python API:**
+- **`JevTeacher()` without a `model` now asks Jev 1.16** (`jev-1.16.0`; until now `jev-1.13.0`). A local model learns the answers of one Jev version, so every question asked this way starts over, once. After at most 20 answers from 1.16, all its requests go to Jev until a model trained on 1.16 has passed its checks (`teacher_change = "fallback"`, the default). With the default settings that takes at least about 3,500 requests per question. A question still warming up on 1.13 starts again from zero.
+- **To keep things as they are, name the version: `JevTeacher(model="jev-1.13.0")`.** Your models keep answering, and nothing starts over. Do it before the first run on this release: once a question has switched, going back can take another 1,000 requests or more.
+- **What you will see:** a warning in the log (`teacher model changed jev:jev-1.13.0 -> jev:jev-1.16.0`), a `teacher_changed` event in `js.status()`, and its `mode` at `teacher_only` until the new model takes over. Until then every request is a Jev call, with Jev's latency and rate limits. For example, 3,500 requests of Banking77's 1,700 tokens cost $0.25 at the list price.
+- **Not affected:** the proxy, which asks for the version each caller names, and code that passes `model=` itself. An answer cache (`CachedTeacher`) keeps the 1.13 answers it has: use a new file to ask 1.16 about the same texts.
+
+- **The Python API's default Jev version is 1.16.** TypeSafe supports `jev-1.16.0` until at least 2028-12-16, and announces its end 12 months ahead. It promises neither for 1.13 and 1.14. On Banking77, 1.16 gives another answer than 1.13 on about 9% of messages, and two of ten models of 1.13 left in place would have missed the 98% target on it, which is why questions start over. Models trained on 1.16 do as well as before (docs/benchmarks.md, "Jev 1.16").
+  - Public API: the default of `JevTeacher(model=...)`. Test in `tests/test_jev_adapter.py`.
+
 ## 0.8.1 — 2026-12-25
 
 Two fixes for questions that lost their local answers. After a change of Jev version, a question could stay on Jev for good when the script or proxy that asks it restarts often. On a GPU, an update of `transformers` made every trained question start over. Upgrading is enough to recover; only questions trained with a PyTorch model of your own start over once more.

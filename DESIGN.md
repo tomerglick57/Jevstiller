@@ -277,7 +277,7 @@ class TeacherOutput:
 
 **`JevTeacher`** (the only real adapter in the MVP) wraps `typesafe-sdk`:
 
-- one request per state: `state=text` (or the user's JSON object, passed through), `questions={"label": Choice(instructions=task.instructions, criteria=task.classes)}`. The default `model` is pinned (`jev-1.13.0`); with an alias, the resolved version is still tracked (§7.12);
+- one request per state: `state=text` (or the user's JSON object, passed through), `questions={"label": Choice(instructions=task.instructions, criteria=task.classes)}`. The default `model` is pinned (`jev-1.16.0`; up to 0.8, `jev-1.13.0`). A new default starts a new lineage for every task that relies on it; with an alias, the resolved version is still tracked (§7.12);
 - `probs` ← `answers["label"].probabilities` (renormalised over the task's labels), `label` ← `.choice`, `confidence` ← `.confidence`, `model` ← `jev:` + the response's resolved `model`;
 - `cost_usd` ← `usage.input_tokens × price_per_mtok / 1e6`;
 - concurrency via a thread pool (`concurrency=8`) behind a local token bucket (`rpm=1100`, under Jev's 1,200/min); the SDK's own retry policy handles 429/5xx; `timeout=10` s per call;

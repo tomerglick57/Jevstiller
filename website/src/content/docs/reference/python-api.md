@@ -122,10 +122,17 @@ request id, and the model that answered.
 
 | teacher | use |
 |---|---|
-| `jevstiller.teachers.jev.JevTeacher` | real Jev via `typesafe-sdk`. Reads `TYPESAFE_API_KEY`; `model="jev-1.13.0"`, `timeout=10`, and it rate-limits itself to 1,100 requests a minute. |
+| `jevstiller.teachers.jev.JevTeacher` | real Jev via `typesafe-sdk`. Reads `TYPESAFE_API_KEY`; `model="jev-1.16.0"`, `timeout=10`, and it rate-limits itself to 1,100 requests a minute. |
 | `SyntheticTeacher` | deterministic fake for tests and demos; pair it with `SyntheticWorld` |
 | `ReplayTeacher` | serves recorded answers, for offline experiments |
 | `CachedTeacher` | wraps a live teacher and saves every answer to a JSONL file, so re-runs are free |
+
+`JevTeacher()` asks one fixed Jev version, not an alias that moves: `jev-1.16.0`, and `jev-1.13.0` up to 0.8. A student
+learns the answers of one version, so a task starts over when the version changes, whether you pass another `model` or a
+new release changes the default. After 20 answers in a row from the new version, everything goes to Jev until a student
+of that version has passed shadow: at least about 3,500 requests with the default settings
+([`teacher_change`](/reference/configuration/#drift-and-teacher-changes)). To choose when that happens, name the version:
+`JevTeacher(model="jev-1.16.0")`. The SDK's `TYPESAFE_DEFAULT_MODEL` doesn't apply to `JevTeacher`.
 
 ## Encoders
 
