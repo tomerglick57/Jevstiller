@@ -6,8 +6,9 @@
         [--seeds 10] [--jobs 4] [--embeddings DIR] [--answers-only]
 
 Both versions' answers are recorded, so there is no Jev call and no API key: 1.13's ship with the repository
-(experiments/cache/banking77.jsonl.gz, unpacked), the others come from record_answers.py --jev-model. The test rows
-are the 2,000 messages the replays with seed 0 hold out: a random sample, answered by every version.
+(experiments/cache/banking77.jsonl.gz), 1.14's and 1.16's are in the release answers-2026-12-24 (unpack all of them in
+experiments/cache/), and record_answers.py --jev-model records another version's. The test rows are the 2,000 messages
+the replays with seed 0 hold out: a random sample, answered by every version.
 
 First the answers themselves: how often the two versions agree, how sure they are, and how often each has the
 dataset's label, on the test rows and on every message once both have answered them all. Then the students (not with
@@ -44,8 +45,9 @@ TEST = 2000                                                     # run.py's --eva
 def recorded(model: str) -> dict[str, dict]:
     path = answers_path("banking77", model)
     if not path.exists():
-        raise SystemExit(f"{path} is missing. If {path.name}.gz is there, unpack it; otherwise record {model}'s answers: "
-                         f"experiments/record_answers.py --dataset banking77 --jev-model {model} (needs an API key)")
+        raise SystemExit(f"{path} is missing. 1.13's answers ship with the repository, and 1.14's and 1.16's are in the "
+                         f"release answers-2026-12-24: unpack the .gz there. Another version's have to be recorded, with "
+                         f"an API key: experiments/record_answers.py --dataset banking77 --jev-model {model}")
     with open(path) as f:
         return {(d := json.loads(line))["key"].split("\t", 1)[1]: d for line in f}
 

@@ -470,6 +470,10 @@ $0.93 at the list price. With `--jev-model jev-1.14.0` it completed the 1.14 ans
 the 8,085 messages that replay had asked about. Each version was asked once per message, so an answer that Jev would
 change from one call to the next counts as a change of version here.
 
+Both sets are a release asset
+([answers-2026-12-24](https://github.com/tomerglick57/Jevstiller/releases/tag/answers-2026-12-24)). Unpacked into
+`experiments/cache/`, next to 1.13's, which ship with the repository, they reproduce this section without a key.
+
 **Latency:** 205 ms per answer on average with 1.16 and 196 ms with 1.14, on the same evening with 8 requests at a time,
 so 1.16 isn't faster. In October 1.14 took 262 ms.
 

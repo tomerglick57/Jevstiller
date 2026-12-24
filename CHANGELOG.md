@@ -8,7 +8,8 @@
   - Models trained on 1.16's own answers do as well as before: 68.7% answered locally by the end at 99.22% agreement (means of six replays; 1.13: 66.4% at 99.23%).
 - Docs: **pin a Jev version** (docs/compatibility.md, "Pin a Jev version"). When an alias such as `jev-latest` moves to a new version, each question asked through it goes back to Jev for at least about 3,500 requests. Set `TYPESAFE_DEFAULT_MODEL=jev-1.16.0` in the calling services to stay on one version. TypeSafe supports that one until at least 2028-12-16. Switching to a version by name starts each question over once, and settings made for a single task have to be made again.
 - Docs: current prices and aliases (`jev-latest` is 1.14, `jev-preview` is 1.16).
-- `experiments/version_change.py` compares any two Jev versions (`--old`, `--new`), and `experiments/record_answers.py --jev-model` records another version's answers.
+- `experiments/version_change.py` compares any two Jev versions (`--old`, `--new`), and `experiments/record_answers.py --jev-model` records another version's answers. The answers of 1.14 and 1.16 to all of Banking77 are a [release asset](https://github.com/tomerglick57/Jevstiller/releases/tag/answers-2026-12-24).
+- Experiments started at the same time in a fresh clone no longer read a dataset while another one is still writing it.
 
 ## 0.7.0 — 2026-12-23
 

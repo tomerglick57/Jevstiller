@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import urllib.request
 from pathlib import Path
 
@@ -14,7 +15,9 @@ def _fetch(url: str, name: str) -> Path:
     p = DATA / name
     if not p.exists():
         with urllib.request.urlopen(url) as r:
-            p.write_bytes(r.read())
+            tmp = p.with_name(f"{name}.{os.getpid()}.tmp")
+            tmp.write_bytes(r.read())
+        tmp.replace(p)               # whole or not at all: runs started together must not read each other's half
     return p
 
 
