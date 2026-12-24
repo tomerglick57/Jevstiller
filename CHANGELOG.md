@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Jevstiller now needs Python 3.11 or later. Questions about images need Pillow 13 or later, which stops a caller's image from using up the proxy's memory.
+Jevstiller now needs Python 3.11 or later. Questions about images need Pillow 13 or later, which stops a caller's image from using up the proxy's memory. Jev 1.16 is tested, and the docs now advise pinning a Jev version.
 
 - **Python 3.11 or later.** Python 3.10 reached its end of life on 2026-10-01, and the current Pillow, typesafe-sdk and transformers no longer support it. On 3.10, pip keeps installing 0.7.0.
 - **Security: questions about images need Pillow 13 or later.** Pillow reads a JPEG's EXIF data when it opens the file. Before Pillow 13, a crafted JPEG could take about 380 MiB of memory for a 222 KiB file, or CPU time that grows with the square of its EXIF's length (GHSA-wqgw-9xfh-qf2g, GHSA-g4qv-2jxx-769h). This affects 0.6.0 to 0.7.0 with an older Pillow and images turned on (they are off by default), and the caller needs a key Jev accepts. The Docker image isn't affected, nor is one you build with `EXTRAS=images` on its default Python.
@@ -10,6 +10,14 @@ Jevstiller now needs Python 3.11 or later. Questions about images need Pillow 13
   - On Python 3.10 there is no fixed Pillow: move to 3.11 or later, or turn images off.
   - A JPEG with more than 4 EXIF segments is forwarded to Jev, not learned from. Reading 65,535 EXIF tags took 0.5 s of CPU, on Pillow 13 too.
   - Tests in `tests/test_audit_run5.py` and `tests/test_install.py`.
+- Docs: **Jev 1.16 tested** (docs/compatibility.md; docs/benchmarks.md, "Jev 1.16").
+  - The wire format is unchanged. Recorded 1.16 responses are part of the test fixtures, and the live tests run against `jev-1.16.0` too.
+  - 1.16 changes more answers than 1.14 did. On Banking77 it gives another answer than 1.14 on 9% of messages (1.14 against 1.13: 5%). Of ten models trained on 1.14's answers, two would have missed the 98% target on 1.16. The default, `teacher_change = "fallback"`, avoids that: a question goes back to Jev until a model trained on the new version has passed its checks.
+  - Models trained on 1.16's own answers do as well as before: 68.7% answered locally by the end at 99.22% agreement (means of six replays; 1.13: 66.4% at 99.23%).
+- Docs: **pin a Jev version** (docs/compatibility.md, "Pin a Jev version"). When an alias such as `jev-latest` moves to a new version, each question asked through it goes back to Jev for at least about 3,500 requests. Set `TYPESAFE_DEFAULT_MODEL=jev-1.16.0` in the calling services to stay on one version. TypeSafe supports that one until at least 2028-12-16. Switching to a version by name starts each question over once, and settings made for a single task have to be made again.
+- Docs: current prices and aliases (`jev-latest` is 1.14, `jev-preview` is 1.16).
+- `experiments/version_change.py` compares any two Jev versions (`--old`, `--new`), and `experiments/record_answers.py --jev-model` records another version's answers. The answers of 1.14 and 1.16 to all of Banking77 are a [release asset](https://github.com/tomerglick57/Jevstiller/releases/tag/answers-2026-12-24).
+- Experiments started at the same time in a fresh clone no longer read a dataset while another one is still writing it.
 
 ## 0.7.0 — 2026-12-23
 

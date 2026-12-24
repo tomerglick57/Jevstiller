@@ -375,8 +375,8 @@ The engine recorded one teacher answer it could not use (`teacher_errors: 1`), w
 
 ## Jev 1.14
 
-Measured on 2026-10-17 against `jev-1.14.0`, released on 2026-10-14 as `jev-preview`. TypeSafe announced that
-`jev-latest` moves to it about a week later.
+Measured on 2026-10-17 against `jev-1.14.0`, released on 2026-10-14 as `jev-preview`. `jev-latest` moved to it later
+that month. "Jev 1.16" below has the same measurements on every message, and replays with the default settings.
 
 - **Wire format: unchanged.** A choice answer, and a request mixing choice, yes/no and score questions, come back
   with the same fields, types and headers as 1.13's (`tests/fixtures/jev/*_jev-1.14.0.json`, replayed through the
@@ -384,15 +384,15 @@ Measured on 2026-10-17 against `jev-1.14.0`, released on 2026-10-14 as `jev-prev
 - **Same answers? On 95.0% of messages.** On Banking77's 2,000 held-out messages, 1.14 gave the same label as 1.13's
   recorded answers for 95.0%. The two are about as accurate against the dataset's labels (78.8% and 78.5%), and as
   often unsure (below 0.6 on 12.2% and 11.8%). The changes are where Jev is unsure: where either answer was below 0.6
-  (16% of messages), they agreed on 69%. Where both were at least 0.9 sure (45% of the 8,085 messages both answered),
-  they agreed on every one.
-- **A 1.13 student would still have met the target on 1.14.** The student forwards most of the messages Jev is unsure
+  (16% of messages), they agreed on 69%. Where both were at least 0.9 sure (62% of messages), they agreed on every one.
+- **A 1.13 student would usually still have met the target on 1.14.** The student forwards most of the messages Jev is unsure
   about, and those are where the versions differ. `python experiments/version_change.py` (2026-12-22) trains 10
   students on 1.13's answers with the default settings (4,000 rows to train, 1,000 to calibrate), leaves them as they
   are, and compares them with both versions on the 2,000 held-out messages. They answered 68.3% of messages, and gave
   another answer than 1.14 on **1.0%** of all of them (at most 1.85%; the budget is 2%), against 0.8% for 1.13 itself.
-  On what they answered, the two versions agree on 99.0%. Until 0.6.3 this page said such a student would miss on
-  about 5% of requests; that is how often the two versions of Jev differ, not the student.
+  On what they answered, the two versions agree on 99.0%. On the larger test under "Jev 1.16", one of the ten was over
+  the budget, by a single message. Until 0.6.3 this page said such a student would miss on about 5% of requests; that
+  is how often the two versions of Jev differ, not the student.
 - **The default still starts over.** One task and one release don't say what the next one changes, and nothing has
   checked the student against the new version when it arrives. `teacher_change = "fallback"` sends everything to Jev
   until a student of the new version passes shadow: at least about 3,500 requests per task with the default settings
@@ -411,6 +411,71 @@ coverage moves by several points between retrains and splits (see "Banking77 aga
 13.7M tokens (1,697 per request, as with 1.13), $0.58. The answers are a release asset
 ([answers-2026-10-17](https://github.com/tomerglick57/Jevstiller/releases/tag/answers-2026-10-17)): unpacked into
 `experiments/cache/`, the same command with `--teacher cached` reproduces the 1.14 row exactly, without a key.
+
+## Jev 1.16
+
+Measured on 2026-12-24 against `jev-1.16.0`, released on 2026-12-16 behind `jev-preview`. `jev-latest` was `jev-1.14.0`.
+
+- **Wire format: unchanged.** The two requests recorded for 1.13 and 1.14 get a response with the same status, fields,
+  types and header names from 1.16. Every test run compares the recorded responses
+  (`tests/fixtures/jev/*_jev-1.16.0.json`) and replays them through the proxy. Live, through `jevstiller serve` and the
+  unmodified SDK, 1.16 also answered a compressed long text, a question about an image and a `box` question.
+- **Same answers? On about 91% of messages,** against 1.14 and against 1.13 alike. That is about twice the change from
+  1.13 to 1.14, and it isn't only where Jev was unsure: of the messages 1.14 was at least 0.6 sure about, 1.16 answers
+  3.6% differently. From 1.13 to 1.14 that was 1.0%.
+- **Slightly closer to the dataset's labels.** 1.16 gives the dataset's label to 79.2% of the 13,083 messages, 1.14 to
+  78.3% and 1.13 to 78.0%. Of the 1,114 answers that changed from 1.14, 416 have it now and 301 had it before. It is also
+  less often unsure: below 0.6 on 10.1% of messages, against 13.0% for 1.14 and 11.6% for 1.13.
+- **An old student can miss the target on 1.16.** Ten students of 1.14, trained with the default settings (4,000 rows to
+  train, 1,000 to calibrate) and left as they are, gave another answer than 1.16 on 1.55% of the 8,083 messages they
+  hadn't learned from, against 1.00% for 1.14 itself. That is inside the 2% budget on average, but two of the ten were
+  over it, at 2.34% and 2.42%. From 1.13 to 1.14 the change cost less: 1.13%, against 0.98% for 1.13 itself, and one
+  student of ten was over, by a single message. (On the 2,000 held-out messages alone, as under "Jev 1.14": 1.0% from
+  1.13 to 1.14, none over, and 1.6% from 1.14 to 1.16, one over, at 2.40%.)
+- **That is what the default is for.** `teacher_change = "fallback"` sends everything to Jev when the version changes, until
+  a student of the new version has passed shadow. `"audit"` keeps the old student answering meanwhile, even one that
+  misses the target. Callers who ask for a version by name see neither
+  ([pin a Jev version](compatibility.md#pin-a-jev-version)).
+
+`python experiments/version_change.py --old <older> --new <newer>`:
+
+| Older → newer version | 1.13 → 1.14 | 1.14 → 1.16 | 1.13 → 1.16 |
+|---|---:|---:|---:|
+| Same label, on the 2,000 held-out messages | 95.0% | 91.0% | 91.0% |
+| Same label, on all 13,083 messages | 95.4% | 91.5% | 90.8% |
+| … where either version is below 0.6 sure | 72.3% | 59.7% | 54.9% |
+| … where the older version is at least 0.6 sure | 99.0% | 96.4% | 95.9% |
+| … where both are at least 0.9 sure (61–63% of messages) | all | all | all but one |
+| Ten students of the older version, on 8,083 messages: answered locally | 68.0% | 67.7% | 68.0% |
+| … another answer than the older version, mean (highest) | 0.98% (1.56%) | 1.00% (1.67%) | 0.98% (1.56%) |
+| … another answer than the newer version, mean (highest) | 1.13% (2.00%) | 1.55% (2.42%) | 1.50% (2.34%) |
+| … over the 2% budget on the newer version | 1 of 10, by one message | 2 of 10 | 2 of 10 |
+
+**A 1.16 student** does as well as one of 1.13 or 1.14. Six replays each with the default settings, on the seeds of the
+[benchmark](#benchmark) (`run.py --dataset banking77 --teacher cached --jev-model jev-1.16.0 --encoder small --seed 0
+--tag jev-1.16.0-s0` and so on to 5, then `bench.py --tag jev-1.16.0`):
+
+| Answers from | Held-out coverage | Agreement with Jev | Local answers that differ | Accuracy: Jev / system | First local answer | Local share |
+|---|---:|---:|---:|---:|---:|---:|
+| `jev-1.13.0` (the benchmark) | 66.4% (61%–72%) | 99.23% (98.65%) | 1.2% | 77.8% / 77.9% | 3,500 | 42% |
+| `jev-1.14.0` | 66.4% (63%–72%) | 99.21% (98.60%) | 1.2% | 78.1% / 78.3% | 3,500 | 42% |
+| `jev-1.16.0` | 68.7% (60%–73%) | 99.22% (98.95%) | 1.1% | 78.8% / 79.0% | 3,500 | 43% |
+
+The two points between 1.16 and the others are within what separates one seed from another: from 1.14 to 1.16, the same
+seed moved by −5 to +7 points.
+
+**The answers.** `python experiments/record_answers.py --dataset banking77 --jev-model jev-1.16.0` asked 1.16 about every
+message: 13,083 requests, 22.2M input tokens (1,696 each, as with 1.13 and 1.14), $0.47 at December 2026's half price and
+$0.93 at the list price. With `--jev-model jev-1.14.0` it completed the 1.14 answers of 2026-10-17, which covered only
+the 8,085 messages that replay had asked about. Each version was asked once per message, so an answer that Jev would
+change from one call to the next counts as a change of version here.
+
+Both sets are a release asset
+([answers-2026-12-24](https://github.com/tomerglick57/Jevstiller/releases/tag/answers-2026-12-24)). Unpacked into
+`experiments/cache/`, next to 1.13's, which ship with the repository, they reproduce this section without a key.
+
+**Latency:** 205 ms per answer on average with 1.16 and 196 ms with 1.14, on the same evening with 8 requests at a time,
+so 1.16 isn't faster. In October 1.14 took 262 ms.
 
 ## Replays with a perfect ("oracle") teacher
 

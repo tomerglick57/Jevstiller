@@ -2,7 +2,7 @@
 
 Replays a labelled dataset through Jevstiller with the labels hidden (DESIGN.md §15). Outputs go to
 `experiments/results/<run>/` (`results.json`, `report.md`, `curves.png`); Jev answers are cached in
-`experiments/cache/<dataset>.jsonl` so a re-run is free.
+`experiments/cache/<dataset>.jsonl` (`<dataset>-<model>.jsonl` for a model other than `jev-1.13.0`) so a re-run is free.
 
 ```bash
 bash experiments/reproduce.sh                                                     # one of the benchmark's Banking77 replays, from Jev's recorded answers (shipped, gzipped); no key
@@ -11,11 +11,12 @@ python3 experiments/run.py --dataset banking77 --teacher jev --encoder base     
 python3 experiments/run.py --dataset banking77 --teacher oracle --encoder base     # dry run: hidden labels as a perfect teacher
 python3 experiments/run.py --dataset synthetic --teacher synthetic --encoder hash  # no downloads, no GPU, ~1 min
 python3 experiments/jev_profile.py                                                 # live Jev latency + wire fixtures
-python3 experiments/jev_profile.py --model jev-1.14.0 --fixtures-only               # another model's answers as extra fixtures (2 requests)
-python3 experiments/run.py --dataset banking77 --teacher jev --jev-model jev-1.14.0 --encoder small --backend onnx --max-jev-calls 9000   # another Jev model, cached on its own
-python3 experiments/record_answers.py --dataset banking77                          # record Jev's answer for every message into the cache (~$0.35)
+python3 experiments/jev_profile.py --model jev-1.16.0 --fixtures-only               # another model's answers as extra fixtures (2 requests)
+python3 experiments/run.py --dataset banking77 --teacher jev --jev-model jev-1.16.0 --encoder small --backend onnx --max-jev-calls 9000   # another Jev model, cached on its own
+python3 experiments/record_answers.py --dataset banking77                          # record Jev's answer for every message into the cache ($0.93)
+python3 experiments/record_answers.py --dataset banking77 --jev-model jev-1.16.0     # the same for another model
 python3 experiments/confidence_floor.py --dataset banking77                        # a caller's confidence check, with and without Task.confidence_floor (no key)
-python3 experiments/version_change.py                                              # students of Jev 1.13, compared with 1.14's answers (no key)
+python3 experiments/version_change.py --old jev-1.14.0 --new jev-1.16.0            # two Jev versions' answers, and students of the old one against the new (no key)
 python3 experiments/rare_labels.py                                                 # how many training rows a label needs before it is answered locally (no key)
 python3 experiments/shared_warmup.py --control                                     # a shared question warmed up by one caller who steers it (security audit run 5, finding 9; no key, no downloads)
 ```

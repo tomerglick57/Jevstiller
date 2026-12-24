@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import urllib.request
 from pathlib import Path
 
@@ -14,8 +15,17 @@ def _fetch(url: str, name: str) -> Path:
     p = DATA / name
     if not p.exists():
         with urllib.request.urlopen(url) as r:
-            p.write_bytes(r.read())
+            tmp = p.with_name(f"{name}.{os.getpid()}.tmp")
+            tmp.write_bytes(r.read())
+        tmp.replace(p)               # whole or not at all: runs started together must not read each other's half
     return p
+
+
+def answers_path(dataset: str, model: str = "jev-1.13.0") -> Path:
+    """Where Jev's recorded answers to a text dataset are kept: one file per model, since the key is (task version,
+    text) and another model's answer to the same text differs. 1.13's, recorded first, have no suffix."""
+    name = dataset if model == "jev-1.13.0" else f"{dataset}-{model}"
+    return Path(__file__).resolve().parent / "cache" / f"{name}.jsonl"
 
 
 def banking77() -> dict:

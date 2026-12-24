@@ -35,7 +35,7 @@ POST /v1/systemone  {state, model, questions}  +  Authorization: Bearer <caller'
 
 - **Yes/no (`noul`) questions are tasks too** (since 0.5): a two-class student trained on Jev's probability. What it must reproduce is the outcome your code makes of that number, so each such task has cut-offs (`noul_cutoffs`, default `[0.5]`; [configuration](configuration.md)). With `noul_cutoffs = []` they are forwarded as before.
 - **Matching is exact.** Jev reads criteria literally, so a changed word is a different task. The order of classes and of JSON keys doesn't matter. The question is identified by its full SHA-256.
-- **The requested `model` is part of the key.** Callers asking `jev-preview` and `jev-1.13.0` are asking different teachers.
+- **The requested `model` is part of the key.** Callers asking `jev-latest` and `jev-1.16.0` are asking different teachers, even when the alias resolves to that version. Ask for a version by name, so that an alias that moves doesn't send every question back to Jev ([compatibility](compatibility.md#pin-a-jev-version)).
 - **Sharing:** services asking the same question (same tenant) share one task and one student.
 - **Admission:** a new question becomes a task only after `--admit-after` requests (default 50 within 24 h). Before that its requests are forwarded and not recorded. This stops per-request dynamic questions from creating endless one-off tasks.
 - **Partial answers don't happen.** A request is either answered entirely locally or entirely by Jev. When one question needs Jev, the other questions' local answers are discarded, recorded as `co_deferred` training rows.
@@ -47,7 +47,7 @@ POST /v1/systemone  {state, model, questions}  +  Authorization: Bearer <caller'
 Same JSON as Jev:
 
 ```json
-{"model": "jev-1.13.0",
+{"model": "jev-1.16.0",
  "answers": {"label": {"type": "choice", "choice": "billing", "confidence": 0.93,
                        "probabilities": {"billing": 0.95, "technical": 0.01, "...": 0.0}}},
  "usage": {"input_tokens": 0, "output_tokens": 0}}
@@ -59,7 +59,7 @@ A yes/no question is answered as Jev answers it, with the student's probability:
 {"answers": {"urgent": {"type": "noul", "noul": 0.93}}}
 ```
 
-- `model` is the concrete Jev version the task's student was trained against (what `jev-latest` resolved to).
+- `model` is the concrete Jev version the task's student was trained against (for `jev-latest`, the version it resolved to).
 - `confidence` uses Jev's definition, the peakedness of the distribution `(K·max − 1)/(K − 1)`, computed on the student's probabilities. With a confidence floor (`confidence_floor`, [configuration](configuration.md)), it is at least the floor, and the task's target also counts requests Jev would have answered with less confidence. Set the floor if your code treats low-confidence answers differently ([compatibility](compatibility.md)).
 - `usage` is zero: no Jev tokens were spent.
 - `x-typesafe-request-id` is `jvs_<uuid>`. The SDK requires the header, and the prefix tells you it was local.

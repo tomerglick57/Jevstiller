@@ -47,35 +47,42 @@ CLASSES = {"billing": "Charges, invoices, refunds, payment methods",
            "other": "Anything that does not fit the categories above"}
 
 
+MODELS = ["jev-latest", "jev-1.16.0"]                 # the SDK's default, and the version to pin (docs/compatibility.md)
+
+
 @pytest.mark.live
 @live
-def test_jev_teacher_live():
+@pytest.mark.parametrize("model", MODELS)
+def test_jev_teacher_live(model):
     from jevstiller.teachers.jev import JevTeacher
     task = Task("live", "Which team should handle this customer message?", CLASSES)
-    outs = JevTeacher(model="jev-latest", api_key=_key()).classify(
+    outs = JevTeacher(model=model, api_key=_key()).classify(
         ["I was charged twice", "The app crashes on upload", {"subject": "Bye", "body": "Close my account"}], task)
     assert all(not isinstance(o, Exception) for o in outs), outs
     assert [o.label for o in outs] == ["billing", "technical", "cancellation"]
     for o in outs:
         assert set(o.probs) == set(CLASSES) and abs(sum(o.probs.values()) - 1) < 1e-6
         assert o.model.startswith("jev:jev-") and o.model != "jev:jev-latest"     # the resolved version
+        assert o.model == f"jev:{model}" or model == "jev-latest"
         assert o.input_tokens > 0 and o.cost_usd > 0 and o.request_id.startswith("req_")
 
 
 @pytest.mark.live
 @live
-def test_proxy_in_front_of_live_jev(tmp_path):
+@pytest.mark.parametrize("model", MODELS)
+def test_proxy_in_front_of_live_jev(tmp_path, model):
     m = TaskManager(tmp_path, None, HashEncoder(dim=64), Config(training="manual"),
                     admission=Admission(min_requests=1), janitor_interval_s=3600)
     app = create_app(m, ProxySettings(upstream="https://api.typesafe.ai"), KeyRegistry(b"s", 3600))
     with serve(app) as proxy:
         c = ts.TypeSafeClient(base_url=proxy, api_key=_key(), retry=ts.RetryPolicy(max_retries=1))
-        r = c.system_one(state="I was charged twice", questions={
+        r = c.system_one(state="I was charged twice", model=model, questions={
             "label": ts.Choice(instructions="Which team should handle this customer message?", criteria=CLASSES)})
     assert r.raw_http_response.headers["x-jevstiller-source"] == "upstream"
     assert r.choices["label"].choice == "billing" and r.request_id.startswith("req_")
     engine = m.engine(m.tasks()[0].key)
-    assert engine.status().teacher_model == f"jev:{r.model}"
+    assert engine.status().teacher_model == f"jev:{r.model}" and r.model != "jev-latest"
+    assert r.model == model or model == "jev-latest"
     assert engine.store.counts(engine.task.version)["teacher_calls"] == 1
     m.close()
 
@@ -94,7 +101,8 @@ def _replayer(names: dict[str, str]):
 
 
 @pytest.mark.parametrize("name", ["systemone_choice_200", "systemone_mixed_200",          # jev-1.13.0
-                                  "systemone_choice_200_jev-1.14.0", "systemone_mixed_200_jev-1.14.0"])
+                                  "systemone_choice_200_jev-1.14.0", "systemone_mixed_200_jev-1.14.0",
+                                  "systemone_choice_200_jev-1.16.0", "systemone_mixed_200_jev-1.16.0"])
 def test_recorded_responses_parse_the_same_through_the_proxy(tmp_path, name):
     fx = _fixture(name)
     req = fx["request"]["json"]
@@ -113,6 +121,20 @@ def test_recorded_responses_parse_the_same_through_the_proxy(tmp_path, name):
     engine = m.engine(m.tasks()[0].key)                   # the choice answer was recorded for training
     assert engine.store.counts(engine.task.version)["teacher_calls"] == 1
     m.close()
+
+
+@pytest.mark.parametrize("model", ["jev-1.14.0", "jev-1.16.0"])
+@pytest.mark.parametrize("name", ["systemone_choice_200", "systemone_mixed_200"])
+def test_a_newer_jev_answers_in_the_same_format(name, model):
+    """The same request as jev-1.13.0's fixture, and an answer with the same status, headers, fields and types."""
+    def shape(x):
+        if isinstance(x, dict):
+            return {k: shape(v) for k, v in x.items()}
+        return [shape(v) for v in x] if isinstance(x, list) else type(x)
+    old, new = _fixture(name), _fixture(f"{name}_{model}")
+    assert new["request"]["json"] == {**old["request"]["json"], "model": model}
+    assert new["status"] == old["status"] and new["headers"].keys() == old["headers"].keys()
+    assert shape(new["body"]) == shape(old["body"]) and new["body"]["model"] == model
 
 
 @pytest.mark.parametrize("name,error", [("systemone_401", "TypeSafeAuthenticationError"),
