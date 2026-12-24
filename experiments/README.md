@@ -21,6 +21,7 @@ python3 experiments/rare_labels.py                                              
 python3 experiments/shared_warmup.py --control                                     # a shared question warmed up by one caller who steers it (security audit run 5, finding 9; no key, no downloads)
 python3 experiments/jev_profile.py --model jev-1.16.0 --no-fixtures --per-level 100  # one Jev version's latency at 1, 8 and 16 callers (1,325 requests, $0.02)
 python3 experiments/repeat_answers.py --jev-model jev-1.16.0                         # asks one version the same 300 messages again; run it twice ($0.02 each)
+python3 experiments/region_latency.py                                                # how far TypeSafe is from data centres in ten regions, through globalping.io (no key, no cost)
 ```
 
 `bench.sh` runs, per task, six replays (`run.py --teacher cached`, seeds 0–5), each followed by `target_curve.py`

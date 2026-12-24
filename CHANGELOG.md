@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Docs: the README no longer quotes Jev rate limits that TypeSafe has stopped publishing. They are set per organization and shown in its console, as [the rate-limit guide](docs/guides/jev-rate-limits.md) already said.
-- `experiments/jev_profile.py` measures the latency of any Jev version (`--model`), and `experiments/repeat_answers.py` measures how often one version changes its own answer.
+- `experiments/jev_profile.py` measures the latency of any Jev version (`--model`), `experiments/region_latency.py` how far TypeSafe is from other regions, and `experiments/repeat_answers.py` how often one version changes its own answer.
 
 ## 0.9.0 — 2026-12-25
 
