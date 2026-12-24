@@ -43,6 +43,15 @@ updates:
     cooldown:
       default-days: 7
     versioning-strategy: increase-if-necessary
+    # An update to one of these fails the whole run, which then puts a red mark on main's newest commit.
+    ignore:
+      # In build-requirements.in and in pyproject.toml's [build-system], but not in uv.lock, which Dependabot expects
+      # to change. Update them by hand: the command in build-requirements.in, with -P hatchling (or the other) added.
+      - dependency-name: hatchling
+      - dependency-name: hatch-fancy-pypi-readme
+      # transformers (the gpu extra) doesn't allow tokenizers 1.0 yet. Drop this once it does.
+      - dependency-name: tokenizers
+        versions: [">=1"]
     groups:
       python:
         patterns: ["*"]
