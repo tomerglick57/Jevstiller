@@ -3,4 +3,4 @@
 build
 hatchling
 hatch-fancy-pypi-readme
-uv==0.12.19
+uv==0.14.0
