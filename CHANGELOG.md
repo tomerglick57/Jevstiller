@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Jevstiller now needs Python 3.11 or later. Questions about images need Pillow 13 or later, which stops a caller's image from using up the proxy's memory. Jev 1.16 is tested, and the docs now advise pinning a Jev version.
+
+- **Python 3.11 or later.** Python 3.10 reached its end of life on 2026-10-01, and the current Pillow, typesafe-sdk and transformers no longer support it. On 3.10, pip keeps installing 0.7.0.
+- **Security: questions about images need Pillow 13 or later.** Pillow reads a JPEG's EXIF data when it opens the file. Before Pillow 13, a crafted JPEG could take about 380 MiB of memory for a 222 KiB file, or CPU time that grows with the square of its EXIF's length (GHSA-wqgw-9xfh-qf2g, GHSA-g4qv-2jxx-769h). This affects 0.6.0 to 0.7.0 with an older Pillow and images turned on (they are off by default), and the caller needs a key Jev accepts. The Docker image isn't affected, nor is one you build with `EXTRAS=images` on its default Python.
+  - **If you use images,** upgrade with `pip install -U "jevstiller[images]"` (`"jevstiller[gpu,images]"` on a GPU). `pip install -U jevstiller` alone keeps the Pillow you have; if it is too old, `jevstiller serve` now stops and says so.
+  - On Python 3.10 there is no fixed Pillow: move to 3.11 or later, or turn images off.
+  - A JPEG with more than 4 EXIF segments is forwarded to Jev, not learned from. Reading 65,535 EXIF tags took 0.5 s of CPU, on Pillow 13 too.
+  - Tests in `tests/test_audit_run5.py` and `tests/test_install.py`.
 - Docs: **Jev 1.16 tested** (docs/compatibility.md; docs/benchmarks.md, "Jev 1.16").
   - The wire format is unchanged. Recorded 1.16 responses are part of the test fixtures, and the live tests run against `jev-1.16.0` too.
   - 1.16 changes more answers than 1.14 did. On Banking77 it gives another answer than 1.14 on 9% of messages (1.14 against 1.13: 5%). Of ten models trained on 1.14's answers, two would have missed the 98% target on 1.16. The default, `teacher_change = "fallback"`, avoids that: a question goes back to Jev until a model trained on the new version has passed its checks.

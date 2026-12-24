@@ -26,6 +26,13 @@ FORMATS = ("PNG", "JPEG")
 # empty chunks cost 0.7 s of CPU, and 63 zTXt chunks 64 MiB, per check (security audit run 5).
 MAX_PNG_CHUNKS = 256
 MAX_PNG_COMPRESSED = 8
+# and a JPEG's EXIF segments. An image has one (64 KB at most), but Pillow joins them all, and reads every tag in them
+# when it opens the file: 65,535 tags cost 0.5 s of CPU per check on Pillow 13.
+MAX_JPEG_EXIF = 4
+# The oldest Pillow let near a caller's image. Before 13, opening a JPEG could cost far more than its size: ~380 MiB
+# from a 222 KiB file whose EXIF tags all point at one block, or time that grows with the square of the EXIF's length
+# (GHSA-wqgw-9xfh-qf2g, GHSA-g4qv-2jxx-769h).
+MIN_PILLOW = 13
 _PNG = b"\x89PNG\r\n\x1a\n"
 
 
@@ -36,6 +43,15 @@ class ImageCheck:
     width: int = 0
     height: int = 0
     format: str = ""
+
+
+def require_pillow() -> None:
+    """ImportError unless there is a Pillow, of MIN_PILLOW or later: `jevstiller[images]` asks for one, but upgrading
+    jevstiller alone keeps the Pillow that is there."""
+    import PIL
+    if int(PIL.__version__.split(".")[0]) < MIN_PILLOW:
+        raise ImportError(f"questions about images need Pillow {MIN_PILLOW} or later (this is {PIL.__version__}): "
+                          "pip install -U \"jevstiller[images]\"")
 
 
 def _png_lean(data: bytes) -> bool:
@@ -55,7 +71,8 @@ def _png_lean(data: bytes) -> bool:
 
 def check_image(data: bytes) -> ImageCheck:
     """Whether Jev would take this image, from its header only (nothing is decoded). PNG and JPEG are the only
-    formats Pillow tries; PNGs with an unusual number of chunks before their pixel data are refused too."""
+    formats Pillow tries; PNGs with an unusual number of chunks before their pixel data, and JPEGs with an unusual
+    number of EXIF segments, are refused too."""
     from PIL import Image, UnidentifiedImageError
     if not data:
         return ImageCheck(False, "empty")
@@ -63,6 +80,9 @@ def check_image(data: bytes) -> ImageCheck:
         return ImageCheck(False, "file too large")
     if data.startswith(_PNG) and not _png_lean(data):
         return ImageCheck(False, "too many chunks", format="PNG")
+    # counted rather than parsed, so no segment that Pillow would read is missed
+    if data.startswith(b"\xff\xd8") and data.count(b"Exif\0\0") > MAX_JPEG_EXIF:
+        return ImageCheck(False, "too much EXIF", format="JPEG")
     try:
         with Image.open(io.BytesIO(data), formats=FORMATS) as im:   # reads the header; pixels stay undecoded
             fmt, (w, h) = im.format or "", im.size

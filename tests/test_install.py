@@ -22,6 +22,25 @@ def test_serve_without_the_encoder_extra_says_what_to_install(tmp_path, monkeypa
     assert 'pip install "jevstiller[gpu]"' in str(e.value) and "--encoder hash" in str(e.value)
 
 
+def test_serve_with_images_and_an_old_pillow_says_what_to_upgrade(tmp_path, monkeypatch):
+    """`pip install -U jevstiller` keeps the Pillow that is there. Before 13 it isn't safe with callers' images."""
+    import PIL
+    import uvicorn
+
+    from jevstiller import _cli as cli
+    monkeypatch.setattr(PIL, "__version__", "12.3.0")
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: None)
+    with pytest.raises(SystemExit) as e:
+        cli.main(["serve", "--data-dir", str(tmp_path), "--encoder", "hash", "--images", "siglip"])
+    assert "Pillow 13 or later (this is 12.3.0)" in str(e.value)
+    assert 'pip install -U "jevstiller[images]"' in str(e.value)
+
+
+def test_the_images_extra_asks_for_the_pillow_that_serve_needs():
+    from jevstiller.encoders._image import MIN_PILLOW
+    assert {r.split(";")[0].strip() for r in requires("jevstiller") if r.startswith("pillow")} == {f"pillow>={MIN_PILLOW}"}
+
+
 def test_admin_cli_uses_the_servers_own_settings(tmp_path, monkeypatch):
     """Next to the server (`docker exec ... jevstiller admin tasks`), no flags are needed: the token and the port come
     from the same settings `jevstiller serve` reads."""

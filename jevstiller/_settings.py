@@ -41,15 +41,10 @@ from __future__ import annotations
 
 import dataclasses
 import os
-import sys
+import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:  # pragma: no cover
-    import tomli as tomllib
 
 SECRETS = ("admin_token", "access_token")
 # present-but-empty is an error for these: an unset deployment variable must not switch a control off silently

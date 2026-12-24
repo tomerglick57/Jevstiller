@@ -3,7 +3,7 @@ name = "jevstiller"
 version = "0.7.0"
 description = "Distill a repeated Jev classification task into a local model, on the fly — same answers, your hardware."
 dynamic = ["readme"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Tomer Glick" }]
@@ -12,7 +12,6 @@ classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -24,7 +23,7 @@ classifiers = [
 # `pip install jevstiller` is everything most people need: the proxy, the default encoder (ONNX Runtime, CPU) and
 # the Jev adapter. ONNX Runtime is required only where it ships wheels (x86-64 and ARM64); elsewhere the proxy
 # still installs and says what to do (the hash encoder, or PyTorch). GPUs: `jevstiller[gpu]`, which adds PyTorch.
-# Floors: no known advisories at these versions (OSV, 2026-10-22); CI tests the lowest ones.
+# Floors: no known advisories at these versions (OSV, 2026-12-24); CI tests the lowest ones.
 # certifi and truststore aren't imported here; their floors are for TLS to Jev. The proxy (httpx) verifies Jev with
 # certifi's bundle, which before 2026.10.19 trusts eMudhra's compromised intermediate CA keys (2026-10-17). The
 # Python API's JevTeacher (typesafe-sdk) uses truststore, which before 0.10.5 could stop checking certificates after
@@ -39,7 +38,6 @@ dependencies = [
     "h11>=0.16",
     "anyio>=4.14.2",
     "httpx>=0.27",
-    "tomli>=2; python_version < '3.11'",
     "onnxruntime>=1.19; platform_machine in 'x86_64 AMD64 aarch64 arm64 ARM64'",
     "tokenizers>=0.15",
     "huggingface_hub>=0.20",
@@ -51,9 +49,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# pillow opens callers' images: the floor is a security one, checked again at start (MIN_PILLOW, encoders/_image.py)
 gpu = ["torch>=2.1", "transformers>=4.37"]      # PyTorch encoders; picked automatically when CUDA is available
-images = ["pillow>=10"]                        # questions about images (Jev 1.14, experimental): [encoder] images
-dev = ["pytest>=7", "ruff>=0.4", "pillow>=10"]
+images = ["pillow>=13"]                        # questions about images (Jev 1.14, experimental): [encoder] images
+dev = ["pytest>=7", "ruff>=0.4", "pillow>=13"]
 # Kept so older install commands still work; their packages are now in the plain install (or in `gpu`).
 server = []
 onnx = []
@@ -103,7 +102,7 @@ markers = ["live: calls the real Jev API (run with JEVSTILLER_LIVE=1 and TYPESAF
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
