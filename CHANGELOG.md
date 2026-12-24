@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Docs: the README no longer quotes Jev rate limits that TypeSafe has stopped publishing. They are set per organization and shown in its console, as [the rate-limit guide](docs/guides/jev-rate-limits.md) already said.
+- `experiments/jev_profile.py` measures the latency of any Jev version (`--model`), and `experiments/repeat_answers.py` measures how often one version changes its own answer.
+
 ## 0.9.0 — 2026-12-25
 
 `JevTeacher()` without a `model` now asks Jev 1.16, which TypeSafe supports until at least December 2028. If your Python code calls it that way, its questions start over once: each sends at least about 3,500 requests to Jev before it is answered locally again. Naming `jev-1.13.0` avoids that. The proxy isn't affected.
