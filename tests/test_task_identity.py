@@ -1,5 +1,6 @@
 """P1.6-P1.9: JSON tasks and states, label order, teacher lineage, rare classes."""
 import json
+import shutil
 
 import numpy as np
 import pytest
@@ -155,6 +156,44 @@ def test_teacher_model_change_starts_a_new_lineage(tmp_path, task, world, teache
                                 "AND teacher_label IS NOT NULL").fetchone()[0]
     assert lineage <= n_new                              # trained on the new model's answers only
     js.close()
+
+
+def test_short_processes_finish_a_teacher_change(tmp_path, task, world, teacher):
+    """A script that handles fewer requests per run than shadow takes: its first candidate of the new model stays in
+    shadow over the restarts and takes over. Each start used to drop it and train another, so none ever did."""
+    js = Jevstiller(task, Versioned(teacher, "m1"), tmp_path, config=_cfg())
+    old = _until_production(js, world).production
+    js.close()
+    for _ in range(12):
+        js = Jevstiller(task, Versioned(teacher, "m2"), tmp_path, config=_cfg())
+        js.classify_batch([t for t, _ in world.sample(100)])              # shadow takes 150
+        st = js.status()
+        js.close()
+        if st.production != old:
+            break
+    assert st.mode == "cascade" and js.registry.load(st.production).meta["teacher_model"] == "m2", st.report()
+    assert [v["state"] for v in js.versions()][-2:] == ["superseded", "production"]
+
+
+def test_a_candidate_of_the_old_model_is_dropped(tmp_path, task, world, teacher):
+    """... whether the change is seen while the task is open or when it is opened again."""
+    js = Jevstiller(task, Versioned(teacher, "m1"), tmp_path / "3", config=_cfg())
+    _until_production(js, world)
+    js.cfg.training = "manual"
+    candidate = js.train_now().version
+    assert js.status().shadow == candidate
+    js.close()
+    shutil.copytree(tmp_path / "3", tmp_path / "20")
+    for confirm, seen in ((3, (None, "m2")), (20, (candidate, "m1"))):    # 5 answers of m2: enough, or not yet
+        cfg = _cfg(training="manual", mode="teacher_only", teacher_change_confirm=confirm)
+        js = Jevstiller(task, Versioned(teacher, "m2"), tmp_path / str(confirm), config=cfg)
+        js.classify_batch([t for t, _ in world.sample(5)])
+        assert (js.status().shadow, js.status().teacher_model) == seen
+        js.close()
+        js = Jevstiller(task, js.teacher, tmp_path / str(confirm), config=_cfg(training="manual"))
+        assert (js.status().shadow, js.status().teacher_model, js.mode) == (None, "m2", "teacher_only")
+        assert js.registry.state(candidate) == "rejected"
+        js.close()
 
 
 def test_alternating_models_do_not_flap(tmp_path, task, world, teacher):
