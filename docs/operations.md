@@ -72,7 +72,7 @@ Policy: conf>=0.821 ood<=0.419  expected coverage 85.2%  disagreement bound 1.60
 - **Agreement:** measured on the audit channel, with a 95% interval. `OK` means the lower bound is above the target. `inconclusive` means there aren't enough audit samples yet. `BROKEN` means the upper bound is below the target, and the task falls back to Jev by itself.
 - **Of the student's own answers:** how often an answer the student gives differs from Jev's, measured on the audited requests it would have answered itself. The target doesn't limit this number. It limits differing answers per request, forwarded ones included: with a 98% target and a tenth of requests answered locally, up to a fifth of the local answers could differ. Look here if a local answer that differs costs you more than a forwarded request. In the JSON: `local_disagreement`, its bounds `local_disagreement_lb` and `local_disagreement_ub`, and `audit_local_n`.
 - **Policy:** the confidence a local answer needs, and what the calibration rows say about it. "No confidence threshold meets the target" means everything goes to Jev until a student that meets it passes shadow.
-- **teacher:** the Jev version the task learns from (its lineage). A change is logged as `teacher_changed`.
+- **teacher:** the Jev version the task learns from (its lineage). A change is logged once, as `teacher_changed`.
 - **Waiting for a first student:** the samples still missing, and any rare classes that block training.
 
 Agreement is with Jev, not accuracy.
@@ -122,7 +122,7 @@ Events worth watching (logger `jevstiller`):
 | Event | Meaning |
 |---|---|
 | `task … admitted` | A question became a task |
-| `teacher model changed` | Jev's resolved version moved; the task falls back or raises auditing |
+| `teacher model changed` | Jev's resolved version moved; the task falls back or raises auditing. Logged once per change, not at every start |
 | `training failed` | Retried later |
 | `training pool broke` | A worker died (e.g. out of memory); the pool is replaced |
 | `sample store … dropped N records` | A write failed (disk full); logged at most once a minute per task |

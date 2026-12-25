@@ -175,6 +175,65 @@ def test_short_processes_finish_a_teacher_change(tmp_path, task, world, teacher)
     assert [v["state"] for v in js.versions()][-2:] == ["superseded", "production"]
 
 
+@pytest.fixture
+def short_run(tmp_path, task, world, teacher, caplog):
+    """A question whose student learned from the model m1, asked by processes that stop after `n` requests. Returns
+    the mode a process starts in, and the changes of model it logs."""
+    js = Jevstiller(task, Versioned(teacher, "m1"), tmp_path, config=_cfg())
+    _until_production(js, world)
+    js.close()
+    total = []
+
+    def run(model, n=200, then=lambda js: None, **kw):
+        caplog.clear()
+        cfg = _cfg(training="manual", teacher_change_confirm=3, **kw)
+        js = Jevstiller(task, Versioned(teacher, model), tmp_path, config=cfg)
+        mode = js.mode
+        js.classify_batch([t for t, _ in world.sample(n)])
+        then(js)
+        events = [(e["previous"], e["current"], e["action"]) for e in js.store.events(1000)
+                  if e["kind"] == "teacher_changed"]
+        js.close()
+        logged = [tuple(r.args[1:]) for r in caplog.records if "teacher model changed" in r.msg]
+        total.extend(logged)
+        assert events == total                           # the event and the warning go together
+        return mode, logged
+    return run
+
+
+def test_a_teacher_change_is_logged_once(short_run):
+    """Not again at every start until a student of the new model takes over: that read as one change after another."""
+    change = ("m1", "m2", "fallback")
+    assert short_run("m2") == ("cascade", [change])
+    assert short_run("m2") == short_run("m2") == ("teacher_only", [])
+    # Two answers don't confirm a change (three do), but the next start goes by the last model that answered.
+    assert short_run("m3", 2) == ("teacher_only", [])
+    assert short_run("m3", 2) == ("teacher_only", [("m1", "m3", "fallback")])
+    assert short_run("m3") == ("teacher_only", [])
+    assert short_run("m1") == ("teacher_only", [("m3", "m1", "fallback")])
+    assert short_run("m2") == ("cascade", [change])      # served by m1's student again until then: another change
+    assert short_run("m1", 2) == ("teacher_only", [])
+    assert short_run("m2") == ("cascade", [change])      # ... also when nothing logged the way back
+
+
+def test_a_teacher_change_is_logged_again_when_a_start_acts_on_it_differently(short_run):
+    """It brings back a fallback that an operator had ended, follows another setting, or drops a candidate."""
+    change, audit = ("m1", "m2", "fallback"), {"teacher_change": "audit"}
+    short_run("m2")
+    for end_the_fallback in (lambda js: js.set_mode("auto"), lambda js: js.promote("student:v1")):
+        assert short_run("m2", then=end_the_fallback) == ("teacher_only", [])
+        assert short_run("m2") == ("teacher_only", [change])
+        assert short_run("m2") == ("teacher_only", [])
+    assert short_run("m2", **audit) == ("cascade", [("m1", "m2", "audit")])
+    assert short_run("m2", **audit) == ("cascade", [])
+    all_to_teacher = {"mode": "teacher_only", **audit}
+    short_run("m1", 2, **all_to_teacher)
+    short_run("m1", 2, then=lambda js: js.train_now(), **all_to_teacher)           # a candidate of m1, in shadow
+    assert short_run("m2", 2, **all_to_teacher) == ("teacher_only", [])
+    assert short_run("m2", **audit) == ("cascade", [("m1", "m2", "audit")])
+    assert short_run("m2", **audit) == ("cascade", [])
+
+
 def test_a_candidate_of_the_old_model_is_dropped(tmp_path, task, world, teacher):
     """... whether the change is seen while the task is open or when it is opened again."""
     js = Jevstiller(task, Versioned(teacher, "m1"), tmp_path / "3", config=_cfg())
@@ -193,6 +252,8 @@ def test_a_candidate_of_the_old_model_is_dropped(tmp_path, task, world, teacher)
         js = Jevstiller(task, js.teacher, tmp_path / str(confirm), config=_cfg(training="manual"))
         assert (js.status().shadow, js.status().teacher_model, js.mode) == (None, "m2", "teacher_only")
         assert js.registry.state(candidate) == "rejected"
+        changes = [e for e in js.status().events if e["kind"] == "teacher_changed"]
+        assert [(e["current"], e["dropped_shadow"]) for e in changes] == [("m2", candidate)]
         js.close()
 
 

@@ -321,7 +321,7 @@ class Jevstiller:
         self._pending_count = 0
         trained_on = self._prod.meta.get("teacher_model") if self._prod else None
         if trained_on and self._teacher_model and trained_on != self._teacher_model:
-            self._teacher_changed(trained_on, self._teacher_model)
+            self._teacher_changed(trained_on, self._teacher_model, reopened=True)
         # A confirmed drift restarts the training data at the row where it was detected (see _check_drift);
         # a fallback that no promotion or operator has ended since survives a restart.
         drift = self.store.last_event(("fallback",))
@@ -390,14 +390,15 @@ class Jevstiller:
         if changed:
             self._teacher_changed(*changed)
 
-    def _teacher_changed(self, old: str, new: str) -> None:
+    def _teacher_changed(self, old: str, new: str, reopened: bool = False) -> None:
         """The teacher now answers from a different model: the old student's agreement with it is unknown.
         Start a new lineage: training, calibration, shadow and audit use only the new model's answers.
 
-        Also called each time the task is opened before a student of the new model has taken over. A candidate in
-        shadow that learned from the new model then carries on. Dropped at every start, it never got through shadow
-        in a process that stops (or a manager that unloads the task) within `shadow_min_samples` requests, and
-        everything went to the teacher for good."""
+        Also called each time the task is opened before a student of the new model has taken over (`reopened`). A
+        candidate in shadow that learned from the new model then carries on. Dropped at every start, it never got
+        through shadow in a process that stops (or a manager that unloads the task) within `shadow_min_samples`
+        requests, and everything went to the teacher for good. The change is logged once, not at each of those
+        starts: that read as one change after another."""
         with self._state:
             self._teacher_model = new
             if self.cfg.teacher_change == "fallback" and self._prod is not None:
@@ -410,6 +411,13 @@ class Jevstiller:
                 self._retrain_requested = True
         if dropped is not None:
             self.registry.set_state(dropped.name, "rejected")
+        elif reopened:
+            # Already logged, unless an operator has ended the fallback since (this start brings it back) or the
+            # setting has changed (this start acts on it differently).
+            last = self.store.last_event(("teacher_changed", "promoted", "fallback_cleared"))
+            if (last and last["kind"] == "teacher_changed" and last["current"] == new
+                    and last["action"] == self.cfg.teacher_change):
+                return
         self.store.event("teacher_changed", previous=old, current=new, action=self.cfg.teacher_change,
                          dropped_shadow=dropped.name if dropped else None)
         log.warning("task %s: teacher model changed %s -> %s (%s)", self.task.name, old, new, self.cfg.teacher_change)
