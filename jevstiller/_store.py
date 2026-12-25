@@ -20,6 +20,8 @@ from typing import Protocol, runtime_checkable
 
 import numpy as np
 
+from .encoders._hub import former_ids
+
 log = logging.getLogger("jevstiller")
 
 IID_CHANNELS = ("bootstrap", "audit", "fallback")   # only these may feed calibration / evaluation
@@ -376,16 +378,18 @@ class SampleStore:
         """Embeddings X, teacher distributions Y, teacher argmax y, importance weights w for teacher-labelled rows
         (of one teacher lineage when `teacher_model` is given, after row `since_id`), oldest first. With `limit`,
         only the most recent `limit` rows. `with_confidence` adds a fifth array: the confidence the teacher
-        reported for each row (what a caller's confidence floor is compared with)."""
+        reported for each row (what a caller's confidence floor is compared with). Rows recorded under an id the
+        encoder had on an earlier release count too."""
         ch = tuple(channels)
         lin, lin_args = _lineage(teacher_model, since_id)
         extra = ", teacher_confidence" if with_confidence else ""
         rows = self.db.execute(
             f"SELECT embedding, teacher_probs, teacher_label, weight{extra} "
-            f"FROM samples WHERE task_version=? AND encoder_id=?{lin} "
+            f"FROM samples WHERE task_version=? AND (encoder_id=? OR encoder_id GLOB ?){lin} "
             f"AND split=? AND teacher_label IS NOT NULL AND channel IN ({','.join('?' * len(ch))}) "
             + ("ORDER BY id DESC LIMIT ?" if limit else "ORDER BY id"),
-            (task_version, encoder_id, *lin_args, split, *ch, *((limit,) if limit else ()))).fetchall()
+            (task_version, encoder_id, former_ids(encoder_id), *lin_args, split, *ch,
+             *((limit,) if limit else ()))).fetchall()
         return self._matrix(rows[::-1] if limit else rows, labels, dim, with_confidence)
 
     def training_set(self, task_version, encoder_id, labels, dim, teacher_model=None, since_id=0, limit=0,

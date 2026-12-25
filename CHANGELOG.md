@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: on a GPU, an update of `transformers` made every trained question start over.** The PyTorch encoder's id depended on the version of `transformers`, so after an update the encoder counted as a different one. Each question's local model was dropped, and its requests went to Jev until a new one had trained (about 3,500 requests). The id now depends only on the model's own files. This affects 0.6.0 to 0.8.0 with PyTorch: `jevstiller[gpu]`, or an image built with `EXTRAS=gpu`. The published Docker image and the default install aren't affected, because they use ONNX.
+  - Questions trained with a model Jevstiller ships carry over, whichever `transformers` they were trained with. One that an earlier update had reset gets its local model back, unless it has trained a new one since.
+  - Questions trained with a PyTorch model of your own (`torch:<model>`) start over once more, after this upgrade. Later updates of `transformers` don't reset them.
+  - `transformers` 4.37, 5.17 and 5.27 give the same embeddings, to within 3e-7. Tests in `tests/test_encoder_id.py`.
+
 ## 0.8.0 — 2026-12-25
 
 Jevstiller now needs Python 3.11 or later. Questions about images need Pillow 13 or later, which stops a caller's image from using up the proxy's memory. Jev 1.16 is tested, and the docs now advise pinning a Jev version.

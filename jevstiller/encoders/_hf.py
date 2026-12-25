@@ -1,7 +1,6 @@
 """PyTorch encoder over Hugging Face checkpoints. CUDA if available."""
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Sequence
 
 import numpy as np
@@ -31,15 +30,13 @@ class TorchEncoder:
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device = device
-        from ._hub import require_cached, revision
+        from ._hub import checkpoint_id, require_cached, revision
         require_cached(model_name)
         rev = revision(model_name)
         self.tok = AutoTokenizer.from_pretrained(model_name, revision=rev)
         self.model = AutoModel.from_pretrained(model_name, revision=rev).to(device).eval()
         self.dim = int(self.model.config.hidden_size)
-        n_params = sum(p.numel() for p in self.model.parameters())
-        h = hashlib.sha256((self.model.config.to_json_string() + str(n_params)).encode()).hexdigest()[:8]
-        self.id = f"torch:{model_name}:{self.pooling}:{max_length}:{h}"
+        self.id = f"torch:{model_name}:{self.pooling}:{max_length}:{checkpoint_id(model_name)}"
 
     def encode(self, texts: Sequence[str]) -> np.ndarray:
         torch = self.torch

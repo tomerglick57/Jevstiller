@@ -223,7 +223,7 @@ class TorchImageEncoder:
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device, self.batch_size, self.model_name = device, batch_size, model_name
-        from ._hub import require_cached, revision
+        from ._hub import checkpoint_id, require_cached, revision
         require_cached(model_name)
         self.preprocess = _preprocessor(model_name, "torch")
         level = hf_logging.get_verbosity()
@@ -234,9 +234,7 @@ class TorchImageEncoder:
         finally:
             hf_logging.set_verbosity(level)
         self.dim = int(self.model.config.hidden_size)
-        n_params = sum(p.numel() for p in self.model.parameters())
-        h = hashlib.sha256((self.model.config.to_json_string() + str(n_params)).encode()).hexdigest()[:8]
-        self.id = f"torch-image:{model_name}:{self.preprocess.hash}:{h}"
+        self.id = f"torch-image:{model_name}:{self.preprocess.hash}:{checkpoint_id(model_name)}"
 
     def encode_images(self, images: Sequence[bytes]) -> np.ndarray:
         """(n, dim) float32, L2-normalised. Call `check_image` first."""
