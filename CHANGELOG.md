@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+- Docs: **how long Jev takes depends mostly on where you call from.** These pages said ~300 ms per answer, as measured in September 2026. In December an answer takes ~190 ms from our test machine, ~155 ms of it the network. By our estimate it is ~60 ms from the US coasts, ~135 ms from western Europe and ~275 ms from India ([benchmarks](docs/benchmarks.md#how-far-away-is-jev-december-2026)). The README, the docs and the website now say so, and no longer call a local answer 20× faster than Jev.
+- Docs: `max_encoder_wait_ms` (200 by default) was chosen when Jev took ~290 ms. Where Jev answers faster, a lower value keeps a waiting request from taking longer than Jev would ([configuration](docs/configuration.md)).
 - Docs: the README no longer quotes Jev rate limits that TypeSafe has stopped publishing. They are set per organization and shown in its console, as [the rate-limit guide](docs/guides/jev-rate-limits.md) already said.
-- `experiments/jev_profile.py` measures the latency of any Jev version (`--model`), `experiments/region_latency.py` how far TypeSafe is from other regions, and `experiments/repeat_answers.py` how often one version changes its own answer.
+- Website: the savings calculator lets you enter how long Jev takes from where you call it. It assumed 300 ms.
+- `experiments/jev_profile.py` measures the latency of any Jev version (`--model`), `experiments/region_latency.py` how far TypeSafe is from other regions, and `experiments/repeat_answers.py` how often one version changes its own answer: asked again, Jev 1.16 gave another label on 2 to 6 of 300 messages.
 
 ## 0.9.0 — 2026-12-25
 

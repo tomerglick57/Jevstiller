@@ -57,7 +57,7 @@ function flow(t) {
 		box(690, 160, 160, 72, null, { fill: t.panel, stroke: t.line }),
 		text(770, 184, 'Jev', { size: 14, weight: 600, fill: t.ink, anchor: 'middle' }),
 		text(770, 203, 'unsure, novel, audit', { size: 11.5, fill: t.muted, anchor: 'middle' }),
-		text(770, 220, '~300 ms', { size: 11.5, fill: t.muted, anchor: 'middle' }),
+		text(770, 220, 'a network call away', { size: 11.5, fill: t.muted, anchor: 'middle' }),
 	];
 	// requests in flight: on the way in, and on the two ways out (three local for every one to Jev)
 	[200, 260, 320].forEach((x) => parts.push(dot(x, 150, false)));
@@ -94,7 +94,7 @@ function loop(t) {
 		node(500, 40, 150, 56, 'local student', 'student:vN · ~16 ms', true),
 		arrow('M320 100 C 360 100, 360 158, 400 158 L 498 158'),
 		lbl(449, 150, 'unsure, novel,'), lbl(449, 172, 'or the 2% audit'),
-		node(500, 130, 150, 56, 'Jev', 'the teacher · ~300 ms'),
+		node(500, 130, 150, 56, 'Jev', 'the teacher · hosted'),
 		arrow('M650 68 C 700 68, 710 88, 758 88'),
 		arrow('M650 158 C 700 158, 710 88, 758 88'),
 		node(760, 60, 100, 56, 'answer', null),

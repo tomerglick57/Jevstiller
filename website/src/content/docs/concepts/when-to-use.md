@@ -7,10 +7,11 @@ description: What Jevstiller buys you, in order, and the workloads it is not for
 
 In rough order of importance:
 
-1. **Latency.** Jev takes ~300 ms per answer at every load we tried (16 to 64 concurrent callers, up to 190
-   requests/s); a local answer takes ~16 ms at the median on CPU. It matters most for decisions made one after
-   another (an agent loop, a game tick, classify-then-act): 200 of them took 65.7 s straight to Jev and 16.9 s
-   through the proxy ([benchmarks](/project/benchmarks/)).
+1. **Latency.** A local answer takes ~16 ms at the median on CPU. Jev is a network call away, so its answer time
+   depends on where you call from: an estimated ~60 ms from the US coasts, ~135 ms from western Europe and ~275 ms
+   from India ([how we measured](/project/benchmarks/#how-far-away-is-jev-december-2026)). It matters most for
+   decisions made one after another (an agent loop, a game tick, classify-then-act): from our test machine, 200 of
+   them took 65.7 s straight to Jev and 16.9 s through the proxy in September 2026, when Jev took ~320 ms there.
 2. **Availability and independence.** The student keeps answering through Jev outages, rate limiting, and
    restricted network egress, and not every classification depends on one external API.
 3. **Headroom.** Jev's rate limits are set per organization, in requests and tokens per second, and shown in
@@ -47,4 +48,4 @@ The ongoing Jev cost is the audit slice plus whatever the student passes on.
 ## Latency caveat
 
 A request the student passes on costs the student's time *plus* Jev's, so the slowest requests get slightly
-slower than calling Jev directly. The median gets much faster.
+slower than calling Jev directly. The median gets faster: how much depends on how far you are from TypeSafe.

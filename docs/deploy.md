@@ -127,7 +127,7 @@ docker run -e JEVSTILLER_IMAGES=siglip -p 8080:8080 -v jevstiller-data:/data jev
   (`min_samples_per_class`).
 - **Speed:** on an RTX 3090, so400m takes ~33 ms per image (~21 ms batched) and ~2 GB of GPU memory; on 4 CPU cores
   SigLIP B/16 takes ~130 ms.
-  Jev takes ~300 ms, text ~10 ms.
+  Text takes ~10 ms. An image request to Jev took ~280 ms from our test machine in October 2026.
   The image encoder has its own queue, so image traffic doesn't slow text tasks. Requests that would wait for it longer
   than `max_encoder_wait_ms` go to Jev unrecorded, so on a busy CPU an image task learns slowly; a GPU is much faster.
 - **Keys:** an image request is read only for a key Jev has accepted. A new key's first image request goes to Jev

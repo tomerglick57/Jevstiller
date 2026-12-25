@@ -71,7 +71,7 @@ The same JSON as Jev's, so the SDK parses it into the same objects. The differen
 | `usage` | Zero tokens |
 | `x-typesafe-request-id` | `jvs_<uuid>` (Jev's own ids start with `req_`) |
 | Extra headers | `x-jevstiller-source: local`, and `x-jevstiller-detail` naming the student version per question |
-| Latency | Typically 11–25 ms at the median on CPU ([benchmarks](benchmarks.md)), against Jev's ~290 ms |
+| Latency | Typically 11–25 ms at the median on CPU ([benchmarks](benchmarks.md)). Jev's depends on where you call from: [~190 ms from our test machine](benchmarks.md#how-far-away-is-jev-december-2026) |
 
 Errors the proxy produces itself (a 429 while Jev's `retry-after` lasts, 502/503/504, 4xx from access checks) use Jev's error shape, so the SDK raises and retries as it does against Jev.
 

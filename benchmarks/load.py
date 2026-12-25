@@ -1,6 +1,6 @@
-"""P6.4: load test. A real `jevstiller serve` process in front of a fake Jev (its own process, ~290 ms like the
-real one), driven by async clients at a fixed concurrency (closed loop: each connection sends its next request when the
-last one returns; at most 64 connections per client process).
+"""P6.4: load test. A real `jevstiller serve` process in front of a fake Jev (its own process, ~290 ms, as the
+real one took in September 2026), driven by async clients at a fixed concurrency (closed loop: each connection sends its
+next request when the last one returns; at most 64 connections per client process).
 
     python benchmarks/load.py                          # all scenarios, hash encoder, 30 s each
     python benchmarks/load.py --encoder small --seconds 60 --concurrency 64 256

@@ -1,6 +1,6 @@
 # Jevstiller
 
-> Jevstiller is an open-source (Apache 2.0), self-hosted drop-in proxy for TypeSafe's Jev API. For each question a service asks Jev repeatedly, it trains a small local classifier from Jev's own answers. It answers requests locally only within an agreement bound the user sets (98% by default, Clopper–Pearson with a permanent 2% audit), and forwards everything else to Jev. Typical result, once trained: 65–80% of a repeated intent or topic question answered locally in ~15 ms on CPU, instead of ~300 ms at Jev, so fewer Jev calls, a smaller bill and fewer 429s.
+> Jevstiller is an open-source (Apache 2.0), self-hosted drop-in proxy for TypeSafe's Jev API. For each question a service asks Jev repeatedly, it trains a small local classifier from Jev's own answers. It answers requests locally only within an agreement bound the user sets (98% by default, Clopper–Pearson with a permanent 2% audit), and forwards everything else to Jev. Typical result, once trained: 65–80% of a repeated intent or topic question answered locally in ~15 ms on CPU, instead of a network call to Jev (an estimated ~60 ms from the US coasts, ~135 ms from western Europe, ~275 ms from India), so fewer Jev calls, a smaller bill and fewer 429s.
 
 Setup without code changes: `docker run -d -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstiller`, then set `TYPESAFE_BASE_URL=http://localhost:8080` in the service. The service keeps its own Jev API key.
 

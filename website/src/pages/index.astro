@@ -145,7 +145,7 @@ docker run -d -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstil
 							<svg
 								viewBox="0 40 860 220"
 								role="img"
-								aria-label="Requests from your services flow into Jevstiller. Most are answered by the local model in about 16 milliseconds; the uncertain ones and a 2% audit continue to Jev at about 300 milliseconds."
+								aria-label="Requests from your services flow into Jevstiller. Most are answered by the local model in about 16 milliseconds; the uncertain ones and a 2% audit continue to Jev, a network call away."
 							>
 								<path class="lane" d="M150 150 C 260 150, 300 150, 372 150"></path>
 								<path class="lane" d="M488 150 C 560 150, 600 116, 690 116"></path>
@@ -166,7 +166,7 @@ docker run -d -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstil
 								<rect class="box" x="690" y="160" width="160" height="72" rx="6"></rect>
 								<text class="lbl" x="770" y="184" text-anchor="middle">Jev</text>
 								<text class="sm" x="770" y="203" text-anchor="middle">unsure, novel, audit</text>
-								<text class="sm" x="770" y="220" text-anchor="middle">~300 ms</text>
+								<text class="sm" x="770" y="220" text-anchor="middle">a network call away</text>
 							</svg>
 							<div class="dots" id="dots" aria-hidden="true"></div>
 						</div>
@@ -192,7 +192,7 @@ docker run -d -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstil
 						<div class="stats">
 							<div class="stat teal"><div class="n">{pct(end.answered_locally, 1)}</div><div class="l">answered locally by the end of the replay</div></div>
 							<div class="stat violet"><div class="n">{pct(end.agreement!, 2)}</div><div class="l">agreement with Jev, against a 98% target</div></div>
-							<div class="stat"><div class="n">16 ms</div><div class="l">median local answer, on CPU. Jev: ~300 ms</div></div>
+							<div class="stat"><div class="n">16 ms</div><div class="l">median local answer, on CPU. Jev, from the same machine: ~190 ms</div></div>
 							<div class="stat"><div class="n">{pct(bench.system_accuracy, 1)}</div><div class="l">accuracy on the dataset's own labels. Jev alone: {pct(bench.jev_accuracy, 1)}</div></div>
 						</div>
 					</div>
@@ -244,9 +244,10 @@ docker run -d -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstil
 					<div class="sec-head">
 						<p class="eyebrow">Why</p>
 						<div>
-							<h2>Jev is fast, cheap and typed. It is also 300 ms away.</h2>
+							<h2>Jev is fast, cheap and typed. It is also a network call away.</h2>
 							<p class="sec-body">
-								~300 ms per answer at every load, hosted only, under rate limits set per organization.
+								An answer takes an estimated 60 ms from the US coasts, 135 ms from western Europe and 275 ms from India
+								(<a href="/project/benchmarks/#how-far-away-is-jev-december-2026">how we measured</a>). Jev is hosted only, under rate limits set per organization.
 								Jevstiller is for the workload where that hurts: decisions made one after another, latency budgets in
 								milliseconds, boxes with no egress, or not wanting every classification to depend on one external API.
 							</p>
@@ -333,7 +334,7 @@ docker run -d -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstil
 					const [text, label] = msgs[i++ % msgs.length];
 					const r = Math.random();
 					const src = r < 0.02 ? 'audit' : r < 0.29 ? 'upstream' : 'local';
-					const ms = src === 'local' ? 12 + Math.round(Math.random() * 9) : 268 + Math.round(Math.random() * 90);
+					const ms = src === 'local' ? 12 + Math.round(Math.random() * 9) : 170 + Math.round(Math.random() * 50);
 					t = new Date(t.getTime() + ms + 40 + Math.random() * 300);
 					const d = document.createElement('div');
 					d.className = 'row' + (first ? '' : ' new');

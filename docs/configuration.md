@@ -202,7 +202,7 @@ Environment variables use the setting's name in upper case: `JEVSTILLER_PORT`, `
 | `max_large_bodies` | `16` | | Image requests with a body above `max_body_mb` held at once (each is in memory until its response is sent), counted once more than `max_body_mb` has arrived; more → 503 `retry-after: 1`. At least 1. |
 | `body_timeout_s` | `120` | | A request body must arrive within this many seconds of the request; slower ones get 408 (a client that sends headers and then stalls can't hold a connection or a large-body slot). `0`: no limit. Finite, ≥ 0. |
 | `max_questions` | `32` | `--max-questions` | Distinct choice questions routed per request; more → forwarded unrouted. |
-| `max_encoder_wait_ms` | `200` | `--max-encoder-wait-ms` | If a local answer would wait longer than this for the shared encoder (traffic beyond its capacity), forward the request to Jev instead. `0` never forwards for this reason (requests queue). |
+| `max_encoder_wait_ms` | `200` | `--max-encoder-wait-ms` | If a local answer would wait longer than this for the shared encoder (traffic beyond its capacity), forward the request to Jev instead. `0` never forwards for this reason (requests queue). The default was chosen when Jev took ~290 ms from our machine. Where [Jev answers faster](benchmarks.md#how-far-away-is-jev-december-2026), a lower value keeps a waiting request from taking longer than Jev would, and forwards more of a burst. |
 | `price_per_mtok` | `0.042` | | For cost accounting. |
 
 ### [manager]
