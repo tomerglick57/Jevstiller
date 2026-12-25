@@ -120,6 +120,10 @@ and its own Jev key.
 - **A change of Jev version is logged once.** Until the new model had taken over, every start repeated the warning, as
   if the question had started over each time.
 
+**0.9.2:**
+- **A newer `filelock` in the Docker image,** without the 30 advisories (low and moderate) of the old one. The code is
+  the same as in 0.9.1.
+
 ## Next
 
 - **A tolerance for yes/no answers.** Since 0.5 a `noul` answer is covered for its side of your cut-off. For
