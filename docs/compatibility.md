@@ -112,6 +112,6 @@ Within a minor version, these stay compatible:
 
 `tests/public_api.txt` records every public name, signature and dataclass field, and a test keeps it current. Modules and names starting with an underscore (`jevstiller._core`, …) are internal and can change in any release. Until 1.0 the Python API may still change in a minor release; each change is listed in the changelog.
 
-**Upgrades:** a newer version upgrades a data directory in place on first start: sample stores are migrated, and tasks are re-keyed if the key scheme changed. Back up first (`jevstiller backup`). Downgrading to an older version with an upgraded data directory isn't supported: restore the backup instead.
+**Upgrades:** a newer version upgrades a data directory in place on first start: sample stores are migrated, and tasks are re-keyed if the key scheme changed. Updating ONNX Runtime, PyTorch or `transformers` keeps trained questions too (up to 0.8.0, a new `transformers` made them start over on a GPU). Another encoder model, or a move between CPU and GPU, does make them start over. Back up first (`jevstiller backup`). Downgrading to an older version with an upgraded data directory isn't supported: restore the backup instead.
 
 Jevstiller is an independent open-source project (Apache 2.0). It is not affiliated with, endorsed by, or supported by TypeSafe.

@@ -362,7 +362,7 @@ Why frozen rather than fine-tuned, for v1:
 - The sample store's embeddings are reusable across every student version.
 - Failure modes are simpler to reason about.
 
-Swapping the encoder is a config change; it starts a new lineage (rows are keyed by `encoder_id`, and old students are invalid for the new encoder). *(roadmap)* Re-encoding stored text in the background, so the new lineage doesn't start from zero. The store keeps text unless `store_text=False`, so this is always possible.
+Swapping the encoder is a config change; it starts a new lineage (rows are keyed by `encoder_id`, and old students are invalid for the new encoder). The id names the model's files, never the library that runs them, so updating ONNX Runtime, PyTorch or `transformers` keeps the lineage. *(roadmap)* Re-encoding stored text in the background, so the new lineage doesn't start from zero. The store keeps text unless `store_text=False`, so this is always possible.
 
 **One encoder per process.** The task manager shares one encoder across every task. `BatchingEncoder` wraps it so concurrent `encode` calls from many requests run as one batch: one worker thread, and calls that queue while it runs join the next batch. There is no added wait when idle, and batches grow under load, which a GPU needs. The CLI defaults to `small` (CPU-friendly); the library's `load_encoder()` defaults to `base`.
 

@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from concurrent.futures import Executor, Future
 from concurrent.futures import wait as futures_wait
 from dataclasses import dataclass, field, replace
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +28,7 @@ from ._store import Record, SampleStore, free_bytes, text_hash
 from ._task import MODES, Config, State, Task, check_cutoffs, check_floor, noul_labels, state_text, stored_text
 from ._training import FitJob, decide, refit_policy, run_fit_job
 from .encoders import Encoder, HashEncoder
+from .encoders._hub import former_ids
 from .teachers import Teacher, TeacherOutput, peakedness
 
 log = logging.getLogger("jevstiller")
@@ -341,9 +343,14 @@ class Jevstiller:
         b.student.reorder(b.meta.get("labels") or self.labels, self.labels)
         return b
 
+    def _own_id(self, encoder_id: str) -> bool:
+        """This encoder's id, or one it had on an earlier release."""
+        return encoder_id == self.encoder.id or fnmatchcase(encoder_id, former_ids(self.encoder.id))
+
     def _fits(self, b: Bundle) -> bool:
         """Trained on this encoder's embeddings."""
-        return b.meta.get("encoder") in (None, self.encoder.id) and b.student.W.shape[0] == self.encoder.dim
+        trained_with = b.meta.get("encoder")
+        return (trained_with is None or self._own_id(trained_with)) and b.student.W.shape[0] == self.encoder.dim
 
     def _drop_other_encoders(self) -> None:
         """A production or shadow student trained with another encoder isn't served, and the task learns again
@@ -359,7 +366,7 @@ class Jevstiller:
         if self._shadow in stale:
             self._shadow = None
         last = self.store.last_event(("encoder_changed",))
-        if not last or last.get("encoder") != self.encoder.id:
+        if not last or not self._own_id(last["encoder"]):
             self.store.event("encoder_changed", encoder=self.encoder.id, versions=[b.name for b in stale],
                              since_id=self.store.max_id())
 
