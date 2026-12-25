@@ -116,6 +116,10 @@ and its own Jev key.
   through `JevTeacher()` without a `model` start over once; naming `jev-1.13.0` keeps their local models. The proxy
   isn't affected.
 
+**0.9.1:**
+- **A change of Jev version is logged once.** Until the new model had taken over, every start repeated the warning, as
+  if the question had started over each time.
+
 ## Next
 
 - **A tolerance for yes/no answers.** Since 0.5 a `noul` answer is covered for its side of your cut-off. For

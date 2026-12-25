@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 — 2026-12-25
+
+A change of Jev version, such as the one 0.9.0 makes for `JevTeacher()`, is now logged once. Before, every start repeated the warning until the new model had taken over, which looked as if the question had started over each time. It hadn't: what is answered locally, and how models train, is the same as in 0.9.0. If you upgrade from 0.8.x, [the upgrading notes of 0.9.0](https://github.com/tomerglick57/Jevstiller/releases/tag/v0.9.0) apply too.
 
 - **Fixed: a change of Jev version was logged again at every start.** Until a model of the new version had taken over, each start of a script or the proxy repeated the warning (`teacher model changed …`) and added another `teacher_changed` event, as if the question had started over again. It hadn't: since 0.8.1 the warm-up carries on. The proxy also did this each time it loaded a question again after unloading it. A change is now logged once.
   - A start logs it again only if it acts on it differently: it brings back a fallback you had ended yourself (`set_mode`, `promote`), follows a changed `teacher_change`, or drops a model that was being checked in shadow.
