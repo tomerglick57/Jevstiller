@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fixed: a change of Jev version was logged again at every start.** Until a model of the new version had taken over, each start of a script or the proxy repeated the warning (`teacher model changed …`) and added another `teacher_changed` event, as if the question had started over again. It hadn't: since 0.8.1 the warm-up carries on. The proxy also did this each time it loaded a question again after unloading it. A change is now logged once.
+  - A start logs it again only if it acts on it differently: it brings back a fallback you had ended yourself (`set_mode`, `promote`), follows a changed `teacher_change`, or drops a model that was being checked in shadow.
+  - This affects every earlier release. Events already stored stay. Tests in `tests/test_task_identity.py`.
 - Docs: **how long Jev takes depends mostly on where you call from.** These pages said ~300 ms per answer, as measured in September 2026. In December an answer takes ~190 ms from our test machine, ~155 ms of it the network. By our estimate it is ~60 ms from the US coasts, ~135 ms from western Europe and ~275 ms from India ([benchmarks](docs/benchmarks.md#how-far-away-is-jev-december-2026)). The README, the docs and the website now say so, and no longer call a local answer 20× faster than Jev.
 - Docs: `max_encoder_wait_ms` (200 by default) was chosen when Jev took ~290 ms. Where Jev answers faster, a lower value keeps a waiting request from taking longer than Jev would ([configuration](docs/configuration.md)).
 - Docs: the README no longer quotes Jev rate limits that TypeSafe has stopped publishing. They are set per organization and shown in its console, as [the rate-limit guide](docs/guides/jev-rate-limits.md) already said.
