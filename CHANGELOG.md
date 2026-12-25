@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 — 2026-12-25
 
 - **Fixed: after a change of Jev version, a question could stay on Jev for good.** Each time a question was opened again before its new model had taken over, the model being checked in shadow was dropped and another one trained. A script that handles fewer than about 1,000 requests per run (the length of shadow) never got one through, so every request went to Jev. A proxy restart, or a question unloaded because more than `max_loaded` were active, also began the check again. The model now stays in shadow and is judged on all of its requests. Upgrading is enough: a question stuck this way then finishes the change by itself. This affects every earlier release; a first warm-up was not affected. Tests in `tests/test_task_identity.py`.
 - **Fixed: on a GPU, an update of `transformers` made every trained question start over.** The PyTorch encoder's id depended on the version of `transformers`, so after an update the encoder counted as a different one. Each question's local model was dropped, and its requests went to Jev until a new one had trained (about 3,500 requests). The id now depends only on the model's own files. This affects 0.6.0 to 0.8.0 with PyTorch: `jevstiller[gpu]`, or an image built with `EXTRAS=gpu`. The published Docker image and the default install aren't affected, because they use ONNX.

@@ -105,6 +105,12 @@ and its own Jev key.
 - **Python 3.11 or later.** Python 3.10 reached its end of life on 2026-10-01.
 - **Jev 1.16 is tested,** and the docs advise pinning a Jev version.
 
+**0.8.1:**
+- **A question no longer stays on Jev for good after a change of Jev version** when the script or proxy that asks it
+  restarts often. Upgrading is enough for one that is already stuck.
+- **On a GPU, updating `transformers` no longer makes trained questions start over.** The published Docker image and
+  the default install weren't affected.
+
 ## Next
 
 - **A tolerance for yes/no answers.** Since 0.5 a `noul` answer is covered for its side of your cut-off. For
