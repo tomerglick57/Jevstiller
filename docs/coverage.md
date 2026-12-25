@@ -1,6 +1,6 @@
 # Coverage of Jev's API
 
-What Jevstiller does with each thing Jev offers: what it answers itself, what it passes to Jev, and what this design cannot answer. As of 0.7, checked against TypeSafe's documentation on 2026-12-24.
+What Jevstiller does with each thing Jev offers: what it answers itself, what it passes to Jev, and what this design cannot answer. Checked against TypeSafe's documentation on 2026-12-24.
 
 Two questions have very different answers.
 

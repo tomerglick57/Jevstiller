@@ -55,7 +55,7 @@ One replica with a volume for its data; services in the cluster reach it at `htt
 <TabItem label="pip">
 
 ```bash
-pip install jevstiller      # Python 3.11+; GPU: "jevstiller[gpu]"
+pip install jevstiller      # Python 3.11 to 3.14; GPU: "jevstiller[gpu]"
 export JEVSTILLER_ADMIN_TOKEN=$(openssl rand -hex 32)
 jevstiller serve --data-dir ./jevstiller-data
 ```

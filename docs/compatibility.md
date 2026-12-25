@@ -7,7 +7,7 @@ What Jevstiller works with, what callers see, and what a version number promises
 
 | | Tested with |
 |---|---|
-| TypeSafe SDK | `typesafe-sdk` 0.7.5 (the version in `uv.lock` and the image) and 0.7.6, with both sync and async clients. CI runs the unmodified SDK against the proxy over real HTTP: the newest release (0.7.6 on 2026-11-29) on Python 3.11 to 3.14, and 0.7.1, the version `pip install jevstiller` requires at least (for the Jev adapter). From 0.7.5 the SDK compresses request bodies of 1 KiB or more with zstd (always on Python 3.14, with its `zstd` extra before); the proxy reads them (below). 0.7.5's image requests (1, 6 and 20 MiB) were checked by hand on 2026-10-16, through the proxy to a stub Jev. |
+| TypeSafe SDK | `typesafe-sdk` 0.7.5 and 0.7.6, with both sync and async clients. CI runs the unmodified SDK against the proxy over real HTTP: the newest release (0.7.6 on 2026-11-29) on Python 3.11 to 3.14, and 0.7.1, the version `pip install jevstiller` requires at least (for the Jev adapter). From 0.7.5 the SDK compresses request bodies of 1 KiB or more with zstd (always on Python 3.14, with its `zstd` extra before); the proxy reads them (below). 0.7.5's image requests (1, 6 and 20 MiB) were checked by hand on 2026-10-16, through the proxy to a stub Jev. |
 | Jev | `jev-1.13.0`, `jev-1.14.0` and `jev-1.16.0`: each tested live, directly and through the proxy, and in replays of Banking77 ([benchmarks](benchmarks.md#jev-116)). Their answers have the same fields, types and headers, and every test run replays recorded responses of all three (`tests/fixtures/jev/`) through the proxy. On 2026-12-24 `jev-latest` was `jev-1.14.0`, and `jev-preview` was `jev-1.16.0`. |
 | TypeSafe JavaScript SDK | Not tested. It speaks the same HTTP API, so it should work; nothing in CI checks it. |
 | Other clients | Anything that speaks Jev's HTTP API. The proxy doesn't depend on the SDK; the SDK only needs `TYPESAFE_BASE_URL` (or `base_url=`) pointed at it. |
@@ -88,11 +88,11 @@ With the floor set, a local answer stands for "Jev would have given this label w
 
 | | Supported |
 |---|---|
-| Python | 3.11 to 3.14. CI tests every version, plus the lowest allowed version of each dependency. |
+| Python | 3.11 to 3.14. CI tests every version, plus the lowest allowed version of each dependency. 3.15 has to wait for ONNX Runtime, which had no build for it on 2026-12-25. |
 | Linux | Tested (CI, and the container image) |
 | macOS | Expected to work; not tested in CI |
 | Windows | Not tested. Run the container, or use WSL. |
-| Install | `pip install jevstiller` includes the proxy, the default encoder (ONNX Runtime, CPU) and the Jev adapter. ONNX Runtime ships for x86-64 and ARM64 on Linux, macOS and Windows; elsewhere (32-bit ARM, Alpine/musl) use the container image, `jevstiller[gpu]` (PyTorch), or `--encoder hash`. On Linux, ONNX Runtime needs glibc 2.27 or later: on older systems (CentOS 7, Amazon Linux 2), run the container image. On a GPU: `pip install "jevstiller[gpu]"`. |
+| Install | `pip install jevstiller` includes the proxy, the default encoder (ONNX Runtime, CPU) and the Jev adapter. ONNX Runtime ships for x86-64 and ARM64 on Linux, macOS and Windows. It has no build for Alpine (musl): run the container image there. On an Intel Mac, use Python 3.13 or earlier: it has none for 3.14. On 32-bit ARM, use `--encoder hash`. On Linux, ONNX Runtime needs glibc 2.27 or later: on older systems (CentOS 7, Amazon Linux 2), run the container image. On a GPU: `pip install "jevstiller[gpu]"`. |
 | Container image | `ghcr.io/tomerglick57/jevstiller`, linux/amd64 and linux/arm64, CPU (ONNX Runtime). For a GPU, build on a CUDA base image ([deploy](deploy.md)). |
 | Replicas | One process per data directory, and one replica per deployment. Several processes on one data directory are not supported. |
 

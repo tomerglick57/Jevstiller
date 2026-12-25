@@ -8,7 +8,7 @@ From TypeSafe's [models page](https://docs.typesafe.ai/models), checked on 2026-
 
 | | Jev 1.16 (`jev-1.16.0`, `jev-preview`) | Jev 1.14 (`jev-1.14.0`, `jev-latest`) | Jev 1.13 (`jev-1.13.0`) |
 |---|---|---|---|
-| Input tokens | $0.042 per million ($42 per billion); half price until 2026-12-31 (UTC) | $0.042 per million | $0.042 per million |
+| Input tokens, standard price | $0.042 per million ($42 per billion) | $0.042 per million | $0.042 per million |
 | Output tokens | free | free | free |
 | Context | 64k tokens per request, 32k per question | same | same |
 | Long context (`TypeSafe-Danger-Zone-Long-Context: true`) | 262k, same price per token | same | same |
@@ -64,7 +64,7 @@ Jevstiller trains on Jev's output, and TypeSafe's terms restrict that. Read [Typ
 
 ### How much does Jev cost?
 
-$0.042 per million input tokens, for Jev 1.13, 1.14 and 1.16 (1.16 is half price until the end of 2026). Output tokens are free. A request's cost is its input tokens: the state plus every question's instructions and options.
+$0.042 per million input tokens, the standard price of Jev 1.13, 1.14 and 1.16. Output tokens are free. A request's cost is its input tokens: the state plus every question's instructions and options.
 
 ### Does Jev charge for output tokens?
 

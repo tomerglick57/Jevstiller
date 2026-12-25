@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://pypi.org/project/jevstiller/"><img alt="PyPI" src="https://img.shields.io/pypi/v/jevstiller?color=137572&label=pypi"></a>
-  <a href="https://pypi.org/project/jevstiller/"><img alt="Python 3.11+" src="https://img.shields.io/pypi/pyversions/jevstiller?color=137572"></a>
+  <a href="https://pypi.org/project/jevstiller/"><img alt="Python 3.11 to 3.14" src="https://img.shields.io/pypi/pyversions/jevstiller?color=137572"></a>
   <a href="https://github.com/tomerglick57/Jevstiller/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/tomerglick57/Jevstiller/ci.yml?branch=main&label=ci"></a>
   <a href="https://github.com/tomerglick57/Jevstiller/pkgs/container/jevstiller"><img alt="Container image" src="https://img.shields.io/badge/ghcr.io-jevstiller-137572"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/tomerglick57/Jevstiller?color=137572"></a>
@@ -92,7 +92,7 @@ pip install jevstiller                 # everything: the proxy (`jevstiller serv
 pip install "jevstiller[gpu]"          # on a GPU machine: adds PyTorch, used automatically when CUDA is present
 ```
 
-Python 3.11+. CPU works out of the box; a GPU only speeds up the encoder.
+Python 3.11 to 3.14. CPU works out of the box; a GPU only speeds up the encoder.
 
 ## Drop-in proxy: no code changes
 
