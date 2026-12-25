@@ -30,9 +30,13 @@ class _TokenBucket:
 
 
 class JevTeacher:
+    """`model` is one fixed Jev version by default, not an alias that moves: a student learns the answers of one
+    version, and asking another starts its task over (`Config.teacher_change`). A new default here does that to every
+    caller who relies on it, so it needs an upgrading note in the changelog."""
+
     name = "jev"
 
-    def __init__(self, model: str = "jev-1.13.0", api_key: str | None = None, rpm: int = 1100,
+    def __init__(self, model: str = "jev-1.16.0", api_key: str | None = None, rpm: int = 1100,
                  concurrency: int = 8, price_per_mtok: float = 0.042, question_id: str = "label",
                  max_retries: int = 5, timeout: float = 10.0):
         try:

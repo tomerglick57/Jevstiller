@@ -240,6 +240,9 @@ r.label, r.source   # ("cancellation", "teacher"), later "student:v3"
 print(js.status().report())
 ```
 
+`JevTeacher()` asks `jev-1.16.0`. The local model learns one Jev version's answers, so asking another one later starts
+the task over ([teachers](/reference/python-api/#teachers)).
+
 To try the loop with no API key, a synthetic teacher stands in for Jev:
 
 ```bash
