@@ -15,7 +15,7 @@
 <rect x="690" y="160" width="160" height="72" rx="6" fill="#132625" stroke="#2a4744" stroke-width="1.2"/>
 <text x="770" y="184" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="14" font-weight="600" fill="#e8f2f0" text-anchor="middle">Jev</text>
 <text x="770" y="203" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" fill="#6f8d89" text-anchor="middle">unsure, novel, audit</text>
-<text x="770" y="220" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" fill="#6f8d89" text-anchor="middle">~300 ms</text>
+<text x="770" y="220" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" fill="#6f8d89" text-anchor="middle">a network call away</text>
 <circle cx="200.0" cy="150.0" r="4.5" fill="#e8f2f0"/>
 <circle cx="260.0" cy="150.0" r="4.5" fill="#e8f2f0"/>
 <circle cx="320.0" cy="150.0" r="4.5" fill="#e8f2f0"/>

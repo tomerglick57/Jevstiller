@@ -301,6 +301,59 @@ The sections below are the engineering log: one measurement per decision, with t
 
 A 5-class question with a one-sentence message used 400 input tokens (instructions and criteria included). The first request of a session took 830 ms.
 
+### How far away is Jev (December 2026)
+
+**From our test machine, Jev answers a short question in ~190 ms at the median, and ~155 ms of that is the network.**
+A request to the same API that runs no model takes that long by itself ("No model" below), so Jev itself adds only
+~35 ms. The median is 184–192 ms in every cell below: 1.14 and 1.16 take the same time, and so do 1, 8 and 16 concurrent
+callers. In September the same question took ~290 ms (the table above). That run didn't time the network on its own, so we
+can't say which part got faster. A longer question takes little more: with Banking77's 77 options (1,700 tokens) the
+median was 198–199 ms (`repeat_answers.py`, [below](#jev-116)).
+
+`python experiments/jev_profile.py --model jev-1.16.0 --no-fixtures --per-level 100`, and the same for `jev-1.14.0`:
+1,300 questions of 400 input tokens per row, on connections that were already open. All were answered, none with a 429.
+The last three columns are p50/mean/p99, in ms.
+
+| Run (UTC) | Version | No model | 1 caller | 8 callers | 16 callers |
+|---|---|---:|---:|---:|---:|
+| 24 Dec 22:44 | 1.14 | 153 | 186/190/391 | 187/190/239 | 184/186/286 |
+| 24 Dec 22:44 | 1.16 | 153 | 188/191/227 | 188/191/270 | 187/191/261 |
+| 25 Dec 04:58 | 1.14 | 155 | 189/194/460 | 190/192/255 | 190/195/274 |
+| 25 Dec 04:58 | 1.16 | 156 | 189/190/250 | 186/186/241 | 188/190/236 |
+| 25 Dec 11:09 | 1.14 | 154 | 192/196/288 | 185/187/259 | 186/187/232 |
+| 25 Dec 11:10 | 1.16 | 154 | 189/193/396 | 190/194/252 | 189/193/252 |
+
+The p99 says less: with 1 caller it is the slowest of 100 requests, and our machine was busy with other work in the first
+two runs.
+
+**From anywhere else, the distance to TypeSafe decides.** `python experiments/region_latency.py` times a request that runs
+no model from 18 data-centre machines per region, through [Globalping](https://globalping.io): three passes, 24 and
+25 December 2026. The last column adds the 35 ms of Jev itself. **It is an estimate, not a measured answer.** It
+assumes that Jev runs where that request was answered, and TypeSafe
+[picks the region](https://docs.typesafe.ai/api/regional-endpoints) from the caller's location and its current load.
+
+| Calling from | Network, median (middle 80% of probes) | Estimated Jev answer |
+|---|---:|---:|
+| US east | 23 ms (13–51) | ~60 ms |
+| US central | 59 ms (35–89) | ~95 ms |
+| US west | 24 ms (16–44) | ~60 ms |
+| Germany | 106 ms (101–113) | ~140 ms |
+| United Kingdom | 96 ms (89–111) | ~130 ms |
+| India | 240 ms (224–280) | ~275 ms |
+| Singapore | 188 ms (173–213) | ~225 ms |
+| Japan | 105 ms (102–115) | ~140 ms |
+| Australia | 158 ms (155–173) | ~195 ms |
+| Brazil | 136 ms (129–160) | ~170 ms |
+
+To time the network from where you are (no key needed):
+
+```bash
+curl -s -o /dev/null -o /dev/null -w '%{time_total} s\n' https://api.typesafe.ai/v1/models https://api.typesafe.ai/v1/models
+```
+
+The second time is the one that counts; the first includes opening the connection. For a short question, Jev itself adds
+~35 ms to it.
+
 ### Banking77 against live Jev
 
 `python experiments/run.py --dataset banking77 --teacher jev --encoder small --backend onnx --device cpu --early --rare-classes wait --tag live-bound`
@@ -327,7 +380,7 @@ With a live teacher, coverage came out higher than with the "oracle" labels and 
 
 ### Jev alone, under load (2026-09-26)
 
-`examples/race.py` lanes straight to `api.typesafe.ai`, one key, the 6-class routing question, real Banking77 messages. The published limit was 1,200 requests/minute at the time (TypeSafe's models page said 80 requests/s and 100,000 tokens/s in early October 2026; since mid-October it publishes no figures and points to the per-organization developer console 2026); none of these runs saw a 429.
+`examples/race.py` lanes straight to `api.typesafe.ai`, one key, the 6-class routing question, real Banking77 messages. The published limit was 1,200 requests/minute at the time (TypeSafe's models page said 80 requests/s and 100,000 tokens/s in early October 2026; since mid-October it publishes no figures and points to the per-organization developer console); none of these runs saw a 429.
 
 | Callers | Duration | Answered | Rate | p50 | p99 |
 |---|---|---|---|---|---|
@@ -468,14 +521,17 @@ seed moved by −5 to +7 points.
 message: 13,083 requests, 22.2M input tokens (1,696 each, as with 1.13 and 1.14), $0.47 at December 2026's half price and
 $0.93 at the list price. With `--jev-model jev-1.14.0` it completed the 1.14 answers of 2026-10-17, which covered only
 the 8,085 messages that replay had asked about. Each version was asked once per message, so an answer that Jev would
-change from one call to the next counts as a change of version here.
+change from one call to the next counts as a change of version here. That part is small: asked 300 of the messages again,
+twice, 1.16 gave another label on 2 to 6 of them (1–2%) from one round to another, and on none where both answers were at
+least 0.6 sure (`python experiments/repeat_answers.py --jev-model jev-1.16.0`, 2026-12-24 and 25).
 
 Both sets are a release asset
 ([answers-2026-12-24](https://github.com/tomerglick57/Jevstiller/releases/tag/answers-2026-12-24)). Unpacked into
 `experiments/cache/`, next to 1.13's, which ship with the repository, they reproduce this section without a key.
 
 **Latency:** 205 ms per answer on average with 1.16 and 196 ms with 1.14, on the same evening with 8 requests at a time,
-so 1.16 isn't faster. In October 1.14 took 262 ms.
+so 1.16 isn't faster. In October 1.14 took 262 ms. [How far away is Jev](#how-far-away-is-jev-december-2026) times both
+versions at three moments, and shows how much of it is the network.
 
 ## Replays with a perfect ("oracle") teacher
 

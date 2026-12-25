@@ -5,7 +5,7 @@ description: Put in how often one question is asked and how long a request is, p
 
 import SavingsCalculator from '../../components/SavingsCalculator.astro';
 
-Jev costs [$0.042 per million input tokens](/guides/cut-jev-cost/) and answers in about 300 ms. Jevstiller answers a repeated question locally once it has learned it from Jev's own answers, within an agreement bound you set, and forwards the rest. This page estimates what that changes for one question at your volume. The local share comes from the [benchmarks](/project/benchmarks/): five public tasks replayed against Jev's recorded answers at a 98% target.
+Jev costs [$0.042 per million input tokens](/guides/cut-jev-cost/), and every answer is a network call away. Jevstiller answers a repeated question locally once it has learned it from Jev's own answers, within an agreement bound you set, and forwards the rest. This page estimates what that changes for one question at your volume. The local share comes from the [benchmarks](/project/benchmarks/): five public tasks replayed against Jev's recorded answers at a 98% target.
 
 <SavingsCalculator />
 
@@ -14,7 +14,7 @@ Jev costs [$0.042 per million input tokens](/guides/cut-jev-cost/) and answers i
 - **Jev today** is requests × input tokens × $0.042 per million. Output tokens are free, so that is the whole bill for the question.
 - **Answered locally** is the task's held-out coverage from the benchmark, times 98%: a random 2% of all traffic always goes to Jev as the audit that keeps the bound honest.
 - **With Jevstiller** is the same bill times the share that still reaches Jev. Jevstiller itself is free (Apache-2.0) and runs on one CPU container next to your services; that machine is the cost it adds.
-- **Time waiting** is the per-request median summed over a day: 300 ms for an answer from Jev, 16 ms for a local one, and 316 ms for a request the local model passes on, since it is encoded first.
+- **Time waiting** is the time per request summed over a day: the time you enter for an answer from Jev, 16 ms for a local one, and both together for a request the local model passes on, since it is encoded first. Jev's answer time depends mostly on where you call from. The default, 190 ms, is the median from our test machine; 60 ms from the US coasts, 135 ms from western Europe and 275 ms from India are estimates ([how we measured, and how to time yours](/project/benchmarks/#how-far-away-is-jev-december-2026)).
 - **Warm-up** is about 3,500 requests: 2,500 until 500 of Jev's answers (one in five, at random) are held out to calibrate the threshold, the other 2,000 training the first model, and 1,000 in shadow before it is promoted ([configuration reference](/reference/configuration/)). In the benchmark's replays the first local answer came at request 3,400 to 3,800.
 
 Every constant is at the top of [the calculator's source](https://github.com/tomerglick57/Jevstiller/blob/main/website/src/components/SavingsCalculator.astro), each with where it comes from. The benchmark tables and the one-command reproduction are in [benchmarks](/project/benchmarks/).

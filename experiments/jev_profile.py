@@ -3,9 +3,10 @@
     python experiments/jev_profile.py                   # needs TYPESAFE_API_KEY (.env is read)
     python experiments/jev_profile.py --no-fixtures
     python experiments/jev_profile.py --model jev-1.14.0 --fixtures-only   # 2 requests: that model's answers
+    python experiments/jev_profile.py --model jev-1.16.0 --no-fixtures --per-level 100   # one version's latency, 1,325 requests
 
 Writes `tests/fixtures/jev/*.json` (status, the headers that matter, body; no keys: responses never carry one)
-and `experiments/results/jev-profile.json`. About 420 requests: cents.
+and `experiments/results/jev-profile.json` (`--out`). About 420 requests of 400 input tokens: under a cent.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ import argparse
 import json
 import os
 import statistics
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -81,32 +83,67 @@ def fixtures(base: str, key: str, model: str = "jev-latest") -> None:
         record(c, "models_200", "GET", "/v1/models", headers=h)
 
 
-def latency(base: str, key: str, levels: list[int], per_level: int) -> dict:
+def summary(ms: list[float]) -> dict:
+    s = sorted(ms)
+    def q(p: float) -> float:
+        return s[min(len(s) - 1, int(p * len(s)))] if s else float("nan")
+    return {"p50_ms": q(.5), "p90_ms": q(.9), "p99_ms": q(.99), "mean_ms": statistics.fmean(s) if s else None}
+
+
+def latency(base: str, key: str, levels: list[int], per_level: int, model: str = "jev-latest") -> dict:
+    """Latency of one choice question at each number of concurrent callers, on open connections.
+
+    Each level opens its connections first, with one request per caller that isn't counted: setting up a connection adds
+    round trips, and with a few hundred requests those requests would be the p99 (probably the ~760 ms of the first
+    profile, 2026-09-24). Every text is new to Jev, so an answer from a cache can't pass for a fast one.
+    `no_model` is `GET /v1/models` on the same connection: the way to TypeSafe and back, without the model. It depends
+    on where this runs, and is most of the latency when that is far from TypeSafe."""
     h = {"Authorization": f"Bearer {key}"}
-    out = {}
+    run = f"{int(time.time()):x}"
+    out: dict = {"load_average": os.getloadavg()[0], "levels": {}, "answered_by": [], "input_tokens": 0}
+    answered_by: set[str] = set()
     with httpx.Client(base_url=base, timeout=30, limits=httpx.Limits(max_connections=64)) as c:
-        def one(i: int) -> tuple[int, float, str | None]:
+        def one(conc: int, i: int) -> tuple[int, float, str | None, int]:
             t0 = time.perf_counter()
-            r = c.post("/v1/systemone", headers=h, json={"state": MESSAGES[i % len(MESSAGES)] + f" (#{i})",
-                                                         "model": "jev-latest", "questions": {"label": QUESTION}})
-            return r.status_code, (time.perf_counter() - t0) * 1000, r.headers.get("retry-after")
+            r = c.post("/v1/systemone", headers=h, json={"state": f"{MESSAGES[i % len(MESSAGES)]} (#{run}-{conc}-{i})",
+                                                         "model": model, "questions": {"label": QUESTION}})
+            ms = (time.perf_counter() - t0) * 1000
+            body = r.json() if r.status_code == 200 else {}
+            if body:
+                answered_by.add(body.get("model", "?"))
+            return r.status_code, ms, r.headers.get("retry-after"), body.get("usage", {}).get("input_tokens", 0)
+
+        def no_model() -> float:
+            t0 = time.perf_counter()
+            c.get("/v1/models", headers=h).raise_for_status()
+            return (time.perf_counter() - t0) * 1000
+
+        no_model()                                       # opens the connection
+        out["no_model"] = summary([no_model() for _ in range(30)])
+        print(f"  GET /v1/models, no model involved: p50 {out['no_model']['p50_ms']:.0f} ms", flush=True)
         for conc in levels:
             n = per_level * max(1, conc // 2)
-            t0 = time.perf_counter()
+            together = threading.Barrier(conc)           # so that every caller opens a connection
+
+            def opening(i: int, conc: int = conc, together: threading.Barrier = together) -> tuple[int, float, str | None, int]:
+                together.wait()
+                return one(conc, i)
             with ThreadPoolExecutor(conc) as ex:
-                res = list(ex.map(one, range(n)))
-            wall = time.perf_counter() - t0
-            ok = sorted(ms for s, ms, _ in res if s == 200)
+                first = list(ex.map(opening, range(-conc, 0)))
+                t0 = time.perf_counter()
+                res = list(ex.map(lambda i, conc=conc: one(conc, i), range(n)))
+                wall = time.perf_counter() - t0
             statuses: dict[str, int] = {}
-            for s, _, _ in res:
+            for s, *_ in res:
                 statuses[str(s)] = statuses.get(str(s), 0) + 1
-            def q(p: float, ok: list[float] = ok) -> float:
-                return ok[min(len(ok) - 1, int(p * len(ok)))] if ok else float("nan")
-            out[conc] = {"n": n, "statuses": statuses, "p50_ms": q(.5), "p90_ms": q(.9), "p99_ms": q(.99),
-                         "mean_ms": statistics.fmean(ok) if ok else None, "req_per_s": n / wall,
-                         "retry_after": sorted({ra for _, _, ra in res if ra})}
-            print(f"  concurrency {conc:>2}: n={n}  {statuses}  p50 {q(.5):.0f} ms  p90 {q(.9):.0f}  "
-                  f"p99 {q(.99):.0f}  {n / wall:.1f} req/s", flush=True)
+            lv = {"n": n, "statuses": statuses, **summary([ms for s, ms, *_ in res if s == 200]), "req_per_s": n / wall,
+                  "opening_max_ms": max(ms for _, ms, *_ in first),
+                  "retry_after": sorted({ra for _, _, ra, _ in first + res if ra})}
+            out["levels"][conc] = lv
+            out["input_tokens"] += sum(tok for *_, tok in first + res)
+            print(f"  concurrency {conc:>2}: n={n}  {statuses}  p50 {lv['p50_ms']:.0f} ms  mean {lv['mean_ms'] or float('nan'):.0f}  "
+                  f"p90 {lv['p90_ms']:.0f}  p99 {lv['p99_ms']:.0f}  {n / wall:.1f} req/s", flush=True)
+    out["answered_by"] = sorted(answered_by)
     return out
 
 
@@ -114,9 +151,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-fixtures", action="store_true")
     ap.add_argument("--fixtures-only", action="store_true", help="no latency profile")
-    ap.add_argument("--model", default="jev-latest", help="record this model's answers as extra fixtures")
-    ap.add_argument("--levels", default="1,8,16")
-    ap.add_argument("--per-level", type=int, default=30)
+    ap.add_argument("--model", default="jev-latest", help="the Jev model asked; its answers are recorded as extra fixtures")
+    ap.add_argument("--levels", default="1,8,16", help="numbers of concurrent callers")
+    ap.add_argument("--per-level", type=int, default=30, help="requests at 1 to 3 callers; callers/2 times as many above")
+    ap.add_argument("--out", type=Path, default=ROOT / "experiments" / "results" / "jev-profile.json")
     a = ap.parse_args()
     load_env()
     key = os.environ["TYPESAFE_API_KEY"]
@@ -126,9 +164,9 @@ if __name__ == "__main__":
         fixtures(base, key, a.model)
     if a.fixtures_only:
         raise SystemExit(0)
-    print("latency ...")
-    lat = latency(base, key, [int(x) for x in a.levels.split(",")], a.per_level)
-    out = ROOT / "experiments" / "results" / "jev-profile.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"date": time.strftime("%Y-%m-%d"), "base_url": base, "latency": lat}, indent=2))
-    print(f"wrote {out}")
+    started = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+    print(f"latency of {a.model}, {started} ...")
+    lat = latency(base, key, [int(x) for x in a.levels.split(",")], a.per_level, a.model)
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    a.out.write_text(json.dumps({"started": started, "base_url": base, "model": a.model, **lat}, indent=2) + "\n")
+    print(f"answered by {', '.join(lat['answered_by'])}; {lat['input_tokens']:,} input tokens; wrote {a.out}")
