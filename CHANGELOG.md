@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: a change of Jev version was logged again at every start.** Until a model of the new version had taken over, each start of a script or the proxy repeated the warning (`teacher model changed …`) and added another `teacher_changed` event, as if the question had started over again. It hadn't: since 0.8.1 the warm-up carries on. The proxy also did this each time it loaded a question again after unloading it. A change is now logged once.
+  - A start logs it again only if it acts on it differently: it brings back a fallback you had ended yourself (`set_mode`, `promote`), follows a changed `teacher_change`, or drops a model that was being checked in shadow.
+  - This affects every earlier release. Events already stored stay. Tests in `tests/test_task_identity.py`.
+
 ## 0.9.0 — 2026-12-25
 
 `JevTeacher()` without a `model` now asks Jev 1.16, which TypeSafe supports until at least December 2028. If your Python code calls it that way, its questions start over once: each sends at least about 3,500 requests to Jev before it is answered locally again. Naming `jev-1.13.0` avoids that. The proxy isn't affected.
