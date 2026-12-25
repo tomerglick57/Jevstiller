@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The Docker image moves `filelock` from 4.2.4 to 4.7.0.** The old version has 30 advisories (25 low, 5 moderate). They all need another user on the same machine. Jevstiller doesn't use filelock itself; huggingface_hub does.
+- Docs: **what to do where ONNX Runtime has no build** ([common situations](docs/operations.md#common-situations)): Python 3.15, Alpine, and Intel Macs with Python 3.14. There `pip install jevstiller` can't install a current version, and may install 0.3.1 from September 2026 instead. The compatibility page wrongly said that `--encoder hash` helps on Alpine.
+- Docs: the [Python API reference](https://jevstiller.pages.dev/reference/python-api/) covers what came after 0.4.0: yes/no tasks, the encoder for images, and running the proxy in your own app. It also mentions the `name` attribute a teacher needs.
+
 ## 0.9.1 — 2026-12-25
 
 A change of Jev version, such as the one 0.9.0 makes for `JevTeacher()`, is now logged once. Before, every start repeated the warning until the new model had taken over, which looked as if the question had started over each time. It hadn't: what is answered locally, and how models train, is the same as in 0.9.0. If you upgrade from 0.8.x, [the upgrading notes of 0.9.0](https://github.com/tomerglick57/Jevstiller/releases/tag/v0.9.0) apply too.
