@@ -111,6 +111,11 @@ and its own Jev key.
 - **On a GPU, updating `transformers` no longer makes trained questions start over.** The published Docker image and
   the default install weren't affected.
 
+**0.9.0:**
+- **The Python API asks Jev 1.16 by default,** the version TypeSafe supports until at least 2028-12-16. Questions asked
+  through `JevTeacher()` without a `model` start over once; naming `jev-1.13.0` keeps their local models. The proxy
+  isn't affected.
+
 ## Next
 
 - **A tolerance for yes/no answers.** Since 0.5 a `noul` answer is covered for its side of your cut-off. For
