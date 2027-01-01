@@ -15,12 +15,12 @@
     "indexnow": "node scripts/indexnow.mjs"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.3",
-    "astro": "^7.5.2",
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.3",
     "sharp": "^0.35.6"
   },
   "devDependencies": {
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.177.0"
   },
   "private": true
 }
