@@ -1,5 +1,5 @@
 name: docker
-# Every change that affects the image: build it and run deploy/smoke_test.py against it.
+# Every change that affects the image: build it and run deploy/smoke_test.py against it, on amd64 and on arm64.
 # A tag vX.Y.Z on main: also publish ghcr.io/tomerglick57/jevstiller:X.Y.Z (and X.Y, latest) for linux/amd64 and
 # linux/arm64, with build provenance and an SBOM attached. No registry password: the job's GITHUB_TOKEN.
 on:
@@ -36,15 +36,21 @@ env:
 jobs:
   smoke-test:
     name: smoke-test (${{ matrix.image }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - image: default                  # what is published
+            runner: ubuntu-latest
             build-args: ""
             cache: buildkit                 # the gha cache's default scope, which publish reads
+          - image: default, arm64           # ... for arm64, built and run without emulation
+            runner: ubuntu-24.04-arm
+            build-args: ""
+            cache: arm64                    # publish reads this one too, so it publishes what was tested here
           - image: images                   # questions about images, their encoder baked in (docs/deploy.md)
+            runner: ubuntu-latest
             build-args: |
               EXTRAS=images
               PRELOAD_IMAGES=siglip
@@ -102,4 +108,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           provenance: mode=max
           sbom: true
-          cache-from: type=gha
+          cache-from: |
+            type=gha
+            type=gha,scope=arm64

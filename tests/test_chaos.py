@@ -1,6 +1,7 @@
 """P6.5: failures around the proxy. Jev down, slow or rate limiting; a full disk; kill -9 and restart."""
 import asyncio
 import contextlib
+import json
 import os
 import signal
 import socket
@@ -234,7 +235,8 @@ min_train_samples = 400
 min_samples_per_class = 20
 min_calib_samples = 150
 shadow_min_samples = 150
-min_new_samples = 600
+min_new_samples = 300
+train_threads = 1          # on one CPU, training with two takes 20 times as long
 ''')
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
@@ -279,18 +281,33 @@ min_new_samples = 600
                 time.sleep(0.2)
             orphans |= {k for k in kids if _alive(k)}
 
-        p = start()                                      # comes back after every crash ...
+        data = tmp_path / "data" / "tasks"
+
+        def versions():                                  # every student version trained so far, and its state
+            return {v["name"]: v["state"] for f in data.glob("*/versions/registry.json")
+                    for v in json.loads(f.read_text())["versions"]}
+
+        old, p, tried = versions(), start(), set()       # comes back after every crash ...
         try:
-            c, local = client(base), 0
-            for t in texts[:6000]:
+            # ... and still learns: it answers locally (a version from before the last kill may do that at once), and it
+            # has trained a new version, tried it in shadow and judged it. Wait by time, not by number of requests: on
+            # one or two CPUs, training only gets what this client, the fake Jev and the server leave it.
+            c, local, learned, deadline = client(base), 0, False, time.monotonic() + 300
+            while not learned and time.monotonic() < deadline:
                 with contextlib.suppress(ts.TypeSafeError):
-                    local += ask(c, t).raw_http_response.headers["x-jevstiller-source"] == "local"
-                if local >= 20:
-                    break
-            assert local >= 20, (tmp_path / "server.log").read_text()[-3000:]   # ... and still learns
+                    r = ask(c, texts[sent[0] % len(texts)])
+                    local += r.raw_http_response.headers["x-jevstiller-source"] == "local"
+                sent[0] += 1
+                now = versions()
+                tried |= {v for v in now if v not in old and now[v] == "shadow"}
+                learned = local >= 20 and any(now[v] != "shadow" for v in tried)
+                if any(data.glob("*/versions/.staging-*")):
+                    time.sleep(0.1)                      # a training is running, at low priority: leave it the CPU
+            assert learned, (f"{local} local answers; versions before the last kill: {old}, now: {versions()}\n"
+                             + (tmp_path / "server.log").read_text()[-3000:])
         finally:
             p.terminate()
-            p.wait(30)
+            p.wait(120)                                  # a training that is running ends first
         for k in orphans:
             with contextlib.suppress(OSError):
                 os.kill(k, signal.SIGKILL)
