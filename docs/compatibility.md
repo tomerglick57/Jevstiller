@@ -89,7 +89,7 @@ With the floor set, a local answer stands for "Jev would have given this label w
 | | Supported |
 |---|---|
 | Python | 3.11 to 3.14. CI tests every version, plus the lowest allowed version of each dependency. 3.15 has to wait for ONNX Runtime, which had no build for it on 2026-12-25. |
-| Linux | Tested (CI, and the container image) |
+| Linux | Tested on x86-64, and on ARM64 with Python 3.12 (CI, and the container image) |
 | macOS | Expected to work; not tested in CI |
 | Windows | Not tested. Run the container, or use WSL. |
 | Install | `pip install jevstiller` includes the proxy, the default encoder (ONNX Runtime, CPU) and the Jev adapter. ONNX Runtime ships for x86-64 and ARM64 on Linux, macOS and Windows. It has no build for Alpine (musl): run the container image there. On an Intel Mac, use Python 3.13 or earlier: it has none for 3.14. On 32-bit ARM, use `--encoder hash`. On Linux, ONNX Runtime needs glibc 2.27 or later: on older systems (CentOS 7, Amazon Linux 2), run the container image. On a GPU: `pip install "jevstiller[gpu]"`. |
