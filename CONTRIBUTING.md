@@ -14,6 +14,12 @@ ruff check .
 
 The test suite uses the hash encoder: it never downloads a model or needs a GPU. The ONNX encoders come with the plain install; PyTorch is the `".[gpu]"` extra.
 
+The JavaScript SDK's tests (`tests/test_js_sdk.py`) are skipped unless the SDK is installed, with Node.js 22.15 or later:
+
+```bash
+(cd tests/js_sdk && npm ci) && pytest -q tests/test_js_sdk.py
+```
+
 Live tests call the real Jev API (a fraction of a cent) and are skipped unless asked for:
 
 ```bash

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The TypeSafe JavaScript SDK is tested.** CI runs the unmodified `@typesafe-ai/sdk` (0.7.0) against the proxy over real HTTP, on Node.js 22: `choice` and `noul` requests, a locally answered response, its zstd-compressed bodies, and the 401, 429 (with `Retry-After`) and 502 errors, which it raises as it does straight from Jev. Nothing needed changing. The compatibility page said it was untested ([compatibility](docs/compatibility.md)). Tests in `tests/test_js_sdk.py`; run them with `npm ci` in `tests/js_sdk/` first.
+
 ## 0.9.2 — 2026-12-25
 
 The Docker image gets a version of `filelock` without known advisories. Jevstiller's own code is the same as in 0.9.1, so a `pip` install gains nothing from upgrading. If you upgrade from 0.8.x, [the upgrading notes of 0.9.0](https://github.com/tomerglick57/Jevstiller/releases/tag/v0.9.0) apply too.

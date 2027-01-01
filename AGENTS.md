@@ -30,7 +30,7 @@ docker run -d --name jevstiller -p 8080:8080 -v jevstiller-data:/data ghcr.io/to
 export TYPESAFE_BASE_URL=http://localhost:8080   # the service keeps its own TYPESAFE_API_KEY
 ```
 
-No code changes: the Python SDK reads `TYPESAFE_BASE_URL` (or pass `base_url=` to the client). The JavaScript SDK is untested. Every request is still answered by Jev until a question's local model has trained and passed its checks.
+No code changes: the Python SDK reads `TYPESAFE_BASE_URL` (or pass `base_url=` to the client). The JavaScript SDK (`@typesafe-ai/sdk`) reads `TYPESAFE_BASE_URL` too (or pass `baseURL`). Every request is still answered by Jev until a question's local model has trained and passed its checks.
 
 Check it:
 - `curl localhost:8080/healthz`;

@@ -9,7 +9,7 @@ What Jevstiller works with, what callers see, and what a version number promises
 |---|---|
 | TypeSafe SDK | `typesafe-sdk` 0.7.5 and 0.7.6, with both sync and async clients. CI runs the unmodified SDK against the proxy over real HTTP: the newest release (0.7.6 on 2026-11-29) on Python 3.11 to 3.14, and 0.7.1, the version `pip install jevstiller` requires at least (for the Jev adapter). From 0.7.5 the SDK compresses request bodies of 1 KiB or more with zstd (always on Python 3.14, with its `zstd` extra before); the proxy reads them (below). 0.7.5's image requests (1, 6 and 20 MiB) were checked by hand on 2026-10-16, through the proxy to a stub Jev. |
 | Jev | `jev-1.13.0`, `jev-1.14.0` and `jev-1.16.0`: each tested live, directly and through the proxy, and in replays of Banking77 ([benchmarks](benchmarks.md#jev-116)). Their answers have the same fields, types and headers, and every test run replays recorded responses of all three (`tests/fixtures/jev/`) through the proxy. On 2026-12-24 `jev-latest` was `jev-1.14.0`, and `jev-preview` was `jev-1.16.0`. |
-| TypeSafe JavaScript SDK | Not tested. It speaks the same HTTP API, so it should work; nothing in CI checks it. |
+| TypeSafe JavaScript SDK | `@typesafe-ai/sdk` 0.7.0 (2026-10-14), on Node.js 22. CI runs the unmodified SDK against the proxy over real HTTP, with its base URL from `TYPESAFE_BASE_URL` (`tests/test_js_sdk.py`): `choice`, `noul` and mixed requests, a locally answered response, the zstd-compressed bodies it sends for 1 KiB or more (from Node.js 22.15), and the errors (401, 429 with `Retry-After` from Jev and from the proxy's own back-off, 502 with Jev down), which raise the same error classes as straight from Jev. Its image requests are not tested. |
 | Other clients | Anything that speaks Jev's HTTP API. The proxy doesn't depend on the SDK; the SDK only needs `TYPESAFE_BASE_URL` (or `base_url=`) pointed at it. |
 
 **When Jev changes:**
@@ -35,7 +35,7 @@ Ask for `jev-1.16.0` by name rather than for `jev-latest`. An alias moves on a d
 export TYPESAFE_DEFAULT_MODEL=jev-1.16.0     # in each calling service, next to TYPESAFE_BASE_URL
 ```
 
-The Python SDK reads it, from 0.7.1 on; TypeSafe documents it for the JavaScript SDK too. A `model=` passed to the client or to a call wins over it. Over plain HTTP, send `"model": "jev-1.16.0"`.
+The Python SDK reads it, from 0.7.1 on, and so does the JavaScript SDK (0.7.0). A `model=` passed to the client or to a call wins over it. Over plain HTTP, send `"model": "jev-1.16.0"`.
 
 - **A new deployment** starts from nothing anyway, so pin from the first day.
 - **An existing one pays one warm-up,** the same as when the alias moves (with the default `teacher_change`), and no later release repeats it. The requested model is part of a task's identity, so each question asked for `jev-1.16.0` is a new task, even once `jev-latest` resolves to the same version. The old tasks keep answering the services that still ask for the alias, so you can move one service at a time. When none does, delete them (`jevstiller admin delete <key>`), or let `idle_ttl_days` do it.

@@ -29,6 +29,16 @@ updates:
     groups:
       deploy:
         patterns: ["*"]
+  # The TypeSafe JavaScript SDK that tests/test_js_sdk.py runs against the proxy (CI's js-sdk job).
+  - package-ecosystem: npm
+    directory: /tests/js_sdk
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      js-sdk:
+        patterns: ["*"]
   # The Python packages: uv.lock (what the image installs) and the hash-pinned build tools (build-requirements.in,
   # recompiled into build-requirements.txt with its hashes). Same week's cooldown, one grouped PR a month: the lock
   # and the uv that reads it in the image build move together. `increase-if-necessary` leaves the minimum versions in

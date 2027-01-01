@@ -1,0 +1,12 @@
+{
+  "name": "jevstiller-js-sdk-test",
+  "private": true,
+  "description": "The TypeSafe JavaScript SDK, for tests/test_js_sdk.py",
+  "type": "module",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "dependencies": {
+    "@typesafe-ai/sdk": "0.7.0"
+  }
+}
