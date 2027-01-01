@@ -6,7 +6,7 @@ with a ProcessPoolExecutor as `train_executor` the serving process does no heavy
 parsing, no large pickles). It runs the same way in the calling thread when there is no executor.
 
 The fit is BLAS-bound, and BLAS uses every core by default: one fit would take the CPU away from serving
-whether it runs in a thread or another process. `threads` caps it.
+whether it runs in a thread or another process. `threads` caps it, and it never gets more threads than CPUs.
 """
 from __future__ import annotations
 
@@ -30,6 +30,34 @@ from ._task import noul_labels, noul_scores
 
 FIT_PARAMS = ("budget", "delta", "ood_quantile", "ood_k", "epochs", "l2", "patience", "seed", "threads",
               "confidence_floor", "cutoffs")
+_CPU_LIMIT_FILE = Path("/sys/fs/cgroup/cpu.max")         # a container's own (cgroup v2): "<quota> <period>"
+
+
+def _usable_cpus() -> int:
+    """How many CPUs this process may use. A container's CPU limit (`docker run --cpus`, Kubernetes) doesn't show in
+    the affinity: it allows so much CPU time per period, on any CPU, and once that is used up, the whole container
+    waits for the next period, serving too. So 1.5 CPUs count as one: two threads would use the time up."""
+    if hasattr(os, "process_cpu_count"):                 # Python 3.13
+        cpus = os.process_cpu_count()
+    elif hasattr(os, "sched_getaffinity"):               # not on macOS and Windows
+        cpus = len(os.sched_getaffinity(0))
+    else:
+        cpus = os.cpu_count()
+    cpus = cpus or 1
+    try:
+        quota, period = _CPU_LIMIT_FILE.read_text().split()
+        if quota != "max":
+            cpus = min(cpus, int(quota) // int(period))
+    except (OSError, ValueError):                        # no such file: no limit
+        pass
+    return max(cpus, 1)
+
+
+def _cap_blas(threads: int) -> threadpool_limits:
+    """A context with at most `threads` BLAS threads (0: no cap), and never more than there are CPUs. Two OpenBLAS
+    threads on one CPU wait for each other in a busy loop until the scheduler switches them, thousands of times per
+    fit: a small one took 20 times as long as with one thread."""
+    return threadpool_limits(limits=min(threads, _usable_cpus()) if threads > 0 else None, user_api="blas")
 
 
 @dataclass
@@ -51,10 +79,10 @@ def fit_candidate(X: np.ndarray, Y: np.ndarray, w: np.ndarray | None, Xc: np.nda
                   Yc: np.ndarray | None = None) -> Candidate:
     """X, Y, w: training embeddings, teacher distributions, importance weights (None = unweighted).
     Xc, yc: IID calibration embeddings and teacher argmax indices. `budget` is the disagreement budget the
-    policy is fitted at (already reduced by any headroom). `threads`: BLAS threads for the fit (0 = no cap).
-    The cap is process-wide while the fit runs, so in thread mode serving shares it; serving's matrices are
-    small enough not to notice. `deferred_labels` (names from `labels`): the policy never lets the student
-    answer when it predicts one of them. `confidence_floor` (Task.confidence_floor) with `yc_conf`, the
+    policy is fitted at (already reduced by any headroom). `threads`: BLAS threads for the fit, at most one per
+    CPU (0 = no cap). The cap is process-wide while the fit runs, so in thread mode serving shares it; serving's
+    matrices are small enough not to notice. `deferred_labels` (names from `labels`): the policy never lets the
+    student answer when it predicts one of them. `confidence_floor` (Task.confidence_floor) with `yc_conf`, the
     teacher's confidence on each calibration row: a row the teacher answered with less confidence than the
     floor counts as a disagreement wherever the student would answer it. `cutoffs` (Task.cutoffs, a yes/no task)
     with `Yc`, the teacher's distribution on each calibration row, and `labels` ("false", "true"): the student
@@ -66,10 +94,8 @@ def fit_candidate(X: np.ndarray, Y: np.ndarray, w: np.ndarray | None, Xc: np.nda
         raise ValueError("cutoffs need the teacher's distribution for every calibration row (Yc) and the labels")
     args = (X, Y, w, Xc, yc, budget, delta, ood_quantile, ood_k, epochs, l2, patience, seed, labels,
             list(deferred_labels), ood_max_ref, yc_conf, confidence_floor, cutoffs, Yc)
-    if threads > 0:
-        with threadpool_limits(limits=threads, user_api="blas"):
-            return _fit(*args)
-    return _fit(*args)
+    with _cap_blas(threads):
+        return _fit(*args)
 
 
 def decide(P: np.ndarray, labels: Sequence[str], cutoffs: Sequence[float] | None) -> tuple[np.ndarray, np.ndarray]:
@@ -130,7 +156,7 @@ def refit_policy(student: LinearStudent, ood: KnnOOD, policy: RoutingPolicy, Xc:
     calibration rows, so they test this one as they did when it was new. Everything else the version was built with
     stays: its OOD cutoff, the rare classes it leaves to the teacher, and the confidence floor or cut-offs that say
     what counts as disagreeing."""
-    with threadpool_limits(limits=threads or None, user_api="blas"):
+    with _cap_blas(threads):
         return _calibrate(student, ood, Xc, yc, budget, delta, policy.ood_threshold, labels, policy.deferred_labels,
                           yc_conf, policy.confidence_floor, policy.cutoffs, Yc)[0]
 
@@ -196,7 +222,7 @@ def run_fit_job(job: FitJob) -> FitResult:
         prod_student, prod_ood = LinearStudent.load(d / "head.npz"), KnnOOD.load(d / "ood.npz")
         prod_student.reorder(json.loads((d / "meta.json").read_text()).get("labels") or job.labels, job.labels)
         prod_policy = RoutingPolicy.load(d / "policy.json")
-        with threadpool_limits(limits=job.fit.get("threads") or None, user_api="blas"):
+        with _cap_blas(job.fit.get("threads", 0)):
             P = prod_student.predict_proba(Xc)
             po = prod_ood.score(Xc)
         prod_pred, prod_conf = decide(P, job.labels, job.fit.get("cutoffs"))
