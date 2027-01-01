@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **ARM64 is tested.** The Docker image has always been published for arm64 too, but CI only checked its amd64 build. It now also builds the arm64 image on an ARM machine and runs the same smoke test on it, and a release publishes that tested build instead of one made under emulation. The test suite runs on ARM64 as well, with Python 3.12. Jevstiller itself needed no change ([compatibility](docs/compatibility.md)).
 - **The TypeSafe JavaScript SDK is tested.** CI runs the unmodified `@typesafe-ai/sdk` (0.7.0) against the proxy over real HTTP, on Node.js 22: `choice` and `noul` requests, a locally answered response, its zstd-compressed bodies, and the 401, 429 (with `Retry-After`) and 502 errors, which it raises as it does straight from Jev. Nothing needed changing. The compatibility page said it was untested ([compatibility](docs/compatibility.md)). Tests in `tests/test_js_sdk.py`; run them with `npm ci` in `tests/js_sdk/` first.
 
 ## 0.9.2 — 2026-12-25
