@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **The TypeSafe JavaScript SDK is tested.** CI runs the unmodified `@typesafe-ai/sdk` (0.7.0) against the proxy over real HTTP, on Node.js 22: `choice` and `noul` requests, a locally answered response, its zstd-compressed bodies, and the 401, 429 (with `Retry-After`) and 502 errors, which it raises as it does straight from Jev. Nothing needed changing. The compatibility page said it was untested ([compatibility](docs/compatibility.md)). Tests in `tests/test_js_sdk.py`; run them with `npm ci` in `tests/js_sdk/` first.
+- Docs: the README, the website and a few other pages still counted three or four security audits. There have been five, with 51 findings. All are fixed but one, which is documented instead: in shared tenancy, callers must trust each other ([security](docs/security.md)).
 
 ## 0.9.2 — 2026-12-25
 
