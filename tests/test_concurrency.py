@@ -9,7 +9,7 @@ from threadpoolctl import threadpool_info
 
 import jevstiller._core as core
 import jevstiller._training as training
-from jevstiller import Config, Jevstiller, TeacherError, _cpus
+from jevstiller import Config, Jevstiller, TeacherError, TrainScheduler, _cpus
 
 
 def _cfg(**kw):
@@ -226,6 +226,30 @@ def test_without_an_affinity_every_cpu_counts(tmp_path, monkeypatch, found, cpus
     monkeypatch.setattr(os, "cpu_count", lambda: found)
     monkeypatch.setattr(_cpus, "_LIMIT_FILE", tmp_path / "cpu.max")
     assert _cpus.usable_cpus() == cpus
+
+
+def _threads_per_training(cpus):                         # runs in a training worker, and changes only that process
+    training.usable_cpus = lambda: cpus
+    with training._cap_blas(2):
+        return _blas_threads()
+
+
+@pytest.mark.parametrize("workers, threads", [(1, [1, 2, 2, 2]), (2, [1, 1, 1, 2]), (3, [1, 1, 1, 1])])
+def test_trainings_at_once_share_the_cpus(workers, threads):
+    """The server trains two questions at once by default. Each took two threads, even on two CPUs. Those four waited
+    for each other in busy loops, and two small trainings took up to two minutes each instead of 2.5 s or less."""
+    with training.train_pool(workers) as pool:
+        seen = [pool.submit(_threads_per_training, cpus).result(60) for cpus in (1, 2, 3, 4)]
+    assert all(s in ({t}, set()) for s, t in zip(seen, threads, strict=True)), seen
+
+
+def test_the_servers_trainings_share_the_cpus():
+    sched = TrainScheduler(workers=2)                    # as `jevstiller serve` makes it
+    try:
+        assert sched.submit(_threads_per_training, 2).result(60) in ({1}, set())
+    finally:
+        sched.shutdown()
+    assert training._at_once == 1                        # this process is no worker: a fit here may use every CPU
 
 
 def test_failed_fit_leaves_no_staging_dir(tmp_path, task, world, teacher, monkeypatch):
