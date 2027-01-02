@@ -2,11 +2,18 @@ name: install
 # Every Monday: does `pip install jevstiller` give the newest release, and does that start? Both can break while nothing
 # in this repository changes. In December 2026, tokenizers 1.0 stopped every new install at start (fixed in 0.7.0). And
 # on Python 3.15, which ONNX Runtime had no build for, pip silently went back to a release from September.
+# release-check.yml runs it too, right after a release.
 # If a run fails, GitHub emails whoever last changed the schedule. It stops the schedule after 60 days without activity.
 on:
   schedule:
     - cron: "23 5 * * 1"                                      # UTC
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: The release that was just published
+        type: string
+        required: true
   pull_request:
     paths: [.github/workflows/install.yml]
 
@@ -26,6 +33,14 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           check-latest: true                                  # otherwise 3.x is the newest one the runner has already
+      - name: Wait until pip finds the new release            # its index can lag some minutes behind
+        if: inputs.version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          for i in 1 2 3; do
+            until python -m pip download -q --no-deps --no-cache-dir -d "$RUNNER_TEMP" "jevstiller==$VERSION"; do sleep 10; done
+          done
       - name: Install it
         id: pip
         continue-on-error: ${{ matrix.python == '3.x' }}      # too new: an error is right, an old release is not
