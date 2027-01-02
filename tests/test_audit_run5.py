@@ -585,6 +585,7 @@ def test_the_pytorch_encoders_load_the_pinned_commit(monkeypatch, tmp_path):
     cfg.write_text(json.dumps({"size": {"height": 224, "width": 224}}))
     monkeypatch.setattr(huggingface_hub, "hf_hub_download",
                         lambda repo, file, revision=None, **kw: loaded.append((repo, revision)) or str(cfg))
+    monkeypatch.setattr(huggingface_hub, "try_to_load_from_cache", lambda *args, **kw: None)     # nothing is there yet
     from jevstiller.encoders._hf import TorchEncoder
     from jevstiller.encoders._image import TorchImageEncoder
     TorchEncoder("BAAI/bge-small-en-v1.5", device="cpu")

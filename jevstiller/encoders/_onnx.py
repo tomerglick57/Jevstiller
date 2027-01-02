@@ -50,16 +50,11 @@ class OnnxEncoder:
         ort = load_onnxruntime()
         from tokenizers import Tokenizer
 
-        from ._hub import hub_file
+        from ._hub import hub_file, onnx_file
         self.repo, self.file = repo, file
         self.pooling = pooling or default_pooling(repo)
         self.max_length = max_length
-        model_path = Path(hub_file(repo, file))
-        for extra in ("onnx/model.onnx_data", "onnx/model.onnx.data"):   # large models keep weights beside the graph
-            try:
-                hub_file(repo, extra)
-            except Exception:
-                pass
+        model_path = Path(onnx_file(repo, file))
         self.tok = batch_tokenizer(Tokenizer.from_file(hub_file(repo, "tokenizer.json")), max_length)
         avail = ort.get_available_providers()
         cpu = ["CPUExecutionProvider"]
