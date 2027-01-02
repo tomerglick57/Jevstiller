@@ -166,15 +166,10 @@ class OnnxImageEncoder:
                  device: str = "auto", batch_size: int = 16, threads: int = 0):
         ort = load_onnxruntime()
 
-        from ._hub import hub_file
+        from ._hub import onnx_file
         from ._onnx import session_options
         self.repo, self.file, self.batch_size = repo, file, batch_size
-        model_path = Path(hub_file(repo, file))
-        for extra in (f"{file}_data", f"{file}.data"):  # large models keep their weights beside the graph
-            try:
-                hub_file(repo, extra)
-            except Exception:
-                pass
+        model_path = Path(onnx_file(repo, file))
         self.preprocess = _preprocessor(repo)
         avail = ort.get_available_providers()
         cpu = ["CPUExecutionProvider"]
@@ -223,15 +218,16 @@ class TorchImageEncoder:
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device, self.batch_size, self.model_name = device, batch_size, model_name
         from ._hf import cap_threads
-        from ._hub import checkpoint_id, require_cached, revision
+        from ._hub import checkpoint_id, load_from, require_cached, revision
         if device == "cpu":
             cap_threads(torch)
         require_cached(model_name)
         self.preprocess = _preprocessor(model_name, "torch")
+        source = load_from(model_name, ("config.json", "model.safetensors"))
         level = hf_logging.get_verbosity()
         hf_logging.set_verbosity_error()      # the checkpoint's unused text tower would be reported, key by key
         try:
-            self.model = SiglipVisionModel.from_pretrained(model_name, revision=revision(model_name),
+            self.model = SiglipVisionModel.from_pretrained(source, revision=revision(model_name),
                                                            use_safetensors=True).to(device).eval()
         finally:
             hf_logging.set_verbosity(level)

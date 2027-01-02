@@ -40,7 +40,8 @@ Controls:
 
 The server connects to:
 - **Jev** (`upstream`, by default `api.typesafe.ai:443`), with the requests it forwards;
-- **the Hugging Face Hub** (`huggingface.co`), to download its models. At every start it also asks there whether the model has some optional files, even when the model is on the machine already. `HF_HUB_OFFLINE=1` stops both, and an image with a model baked in sets it ([deploy](deploy.md#models-and-the-network)).
+- **the Hugging Face Hub** (`huggingface.co`, and hosts under `hf.co` for large files), to download its models. Once a model is on the machine, a start asks nothing there, unless you named the model yourself (`onnx:<repo>`, `torch:<model>`). Such a model follows its repo's main branch, so every start asks for a newer version. `HF_HUB_OFFLINE=1` stops all of this, and an image with a model baked in sets it ([deploy](deploy.md#models-and-the-network)).
+  - Up to 0.9.2, every start asked about the model again, even with the model on the machine. Those requests held the model's name, the versions of Python and some libraries, and the machine's Hugging Face token if it was logged in there. They held no text, question, label or Jev key. To stop them without upgrading, set `HF_HUB_OFFLINE=1` once the models are on the machine.
 
 Nothing else. Up to 0.9.2 there was one more, which these pages didn't mention:
 

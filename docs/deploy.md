@@ -62,7 +62,7 @@ jevstiller serve --config jevstiller.toml
 
 ## Models and the network
 
-The encoders are models from the Hugging Face Hub. Each model jevstiller ships (the text tiers and the image models) is downloaded at a pinned commit, the one the benchmarks measured, so a later change to its repo on the Hub doesn't reach your server. A model you name yourself (`onnx:<repo>`, `torch:<model>`) follows its repo's main branch. Where the server gets them:
+The encoders are models from the Hugging Face Hub. Each model jevstiller ships (the text tiers and the image models) is downloaded at a pinned commit, the one the benchmarks measured, so a later change to its repo on the Hub doesn't reach your server. A model you name yourself (`onnx:<repo>`, `torch:<model>`) follows its repo's main branch, so every start asks the Hub for a newer version. Where the server gets them:
 
 - **An image with a model baked in** (the published image, and any build with `PRELOAD_ENCODER`, the default, or `PRELOAD_IMAGES`): `HF_HUB_OFFLINE` is set, so the server never contacts the Hub, and every model it runs with must be baked in.
   - Another text encoder (`JEVSTILLER_ENCODER=base`) needs `--build-arg PRELOAD_ENCODER=base`.
@@ -70,7 +70,7 @@ The encoders are models from the Hugging Face Hub. Each model jevstiller ships (
   - A model that isn't baked in stops the server at start, with a message that names it and the build argument that adds it.
   - `PRELOAD_IMAGES` needs `PRELOAD_ENCODER`: the build stops without it.
 - **An image with nothing baked in** (`--build-arg PRELOAD_ENCODER=`): the encoder is downloaded at start, into `/models`. That needs `huggingface.co`, and a writable `/models`: with a read-only root filesystem, mount a volume or a tmpfs there.
-- **pip:** models are downloaded on first use into the Hugging Face cache (`~/.cache/huggingface`, or `HF_HOME`). With `HF_HUB_OFFLINE=1`, a model that isn't there at its pinned commit stops the server at start, as in the image.
+- **pip:** models are downloaded on first use into the Hugging Face cache (`~/.cache/huggingface`, or `HF_HOME`). Later starts load a model that jevstiller ships from there, without asking the Hub. With `HF_HUB_OFFLINE=1`, a model that isn't there at its pinned commit stops the server at start, as in the image.
 
 The build arguments bake in the ONNX models the CPU image uses. On a GPU the encoders run on PyTorch, and need their PyTorch weights: add them to your GPU build, or leave `HF_HUB_OFFLINE` unset there.
 

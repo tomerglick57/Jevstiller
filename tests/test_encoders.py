@@ -107,9 +107,9 @@ def test_onnx_encoder_loads_its_tokenizer_file(tmp_path, monkeypatch):
     assert session.shapes[-1] == (2, 256)            # the long text is cut at 256 tokens, the short one padded to it
 
 
-def lookup_model(vocab: int, dim: int = 8) -> bytes:
+def lookup_model(vocab: int, dim: int = 8, weights: str | None = None) -> bytes:
     """A real ONNX model as its file holds it, small enough to write without the `onnx` package: it looks up each
-    token's vector in a table (of zeros)."""
+    token's vector in a table (of zeros, or in a file beside the model named `weights`, as large models do it)."""
     def varint(n: int) -> bytes:
         return bytes([n]) if n < 128 else bytes([n & 127 | 128]) + varint(n >> 7)
 
@@ -121,7 +121,8 @@ def lookup_model(vocab: int, dim: int = 8) -> bytes:
 
     ids = field(1, 7) + field(2, field(1, field(2, "texts")) + field(1, field(2, "tokens")))      # int64, its shape
     node = field(1, "table") + field(1, "input_ids") + field(2, "last_hidden_state") + field(4, "Gather")
-    table = field(1, vocab) + field(1, dim) + field(2, 1) + field(8, "table") + field(9, bytes(4 * vocab * dim))
+    data = field(13, field(1, "location") + field(2, weights)) + field(14, 1) if weights else field(9, bytes(4 * vocab * dim))
+    table = field(1, vocab) + field(1, dim) + field(2, 1) + field(8, "table") + data
     graph = (field(1, node) + field(2, "lookup") + field(5, table)
              + b"".join(field(11, field(1, name) + field(2, field(1, ids))) for name in ("input_ids", "attention_mask"))
              + field(12, field(1, "last_hidden_state") + field(2, field(1, field(1, 1)))))        # float32

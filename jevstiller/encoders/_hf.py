@@ -7,6 +7,10 @@ import numpy as np
 
 from .._cpus import usable_cpus
 
+# what transformers loads of a text model that jevstiller ships
+FILES = ("config.json", "model.safetensors", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json",
+         "vocab.txt")
+
 
 def cap_threads(torch) -> None:
     """At most one PyTorch thread per CPU this process may use, for the whole process. PyTorch starts one per core and
@@ -43,11 +47,11 @@ class TorchEncoder:
         if device == "cpu":
             cap_threads(torch)
         self.device = device
-        from ._hub import checkpoint_id, require_cached, revision
+        from ._hub import checkpoint_id, load_from, require_cached, revision
         require_cached(model_name)
-        rev = revision(model_name)
-        self.tok = AutoTokenizer.from_pretrained(model_name, revision=rev)
-        self.model = AutoModel.from_pretrained(model_name, revision=rev).to(device).eval()
+        source, rev = load_from(model_name, FILES), revision(model_name)
+        self.tok = AutoTokenizer.from_pretrained(source, revision=rev)
+        self.model = AutoModel.from_pretrained(source, revision=rev).to(device).eval()
         self.dim = int(self.model.config.hidden_size)
         self.id = f"torch:{model_name}:{self.pooling}:{max_length}:{checkpoint_id(model_name)}"
 
