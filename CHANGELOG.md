@@ -20,6 +20,7 @@
   - Trainings that run while texts come in are faster too, because the encoder no longer takes their CPU time.
   - The embeddings and the encoders' ids are the same, so trained questions carry on. In a container with one CPU, a text that comes alone usually takes 3 to 6 ms longer than before.
   - This affects every earlier release. Tests in `tests/test_encoders.py`.
+- **Fixed: with our Kubernetes file, the server didn't start.** It stopped at once with `ValueError: invalid literal for int() with base 10: 'tcp://10.96...:8080'`, in every release since 0.2.0. Kubernetes tells each pod the address of every Service through environment variables. For our Service, `jevstiller`, one of them is `JEVSTILLER_PORT`, and the server took it for its own port setting. `deploy/kubernetes/jevstiller.yaml` now switches these variables off with `enableServiceLinks: false`. If you have a manifest of your own with a Service called `jevstiller`, add that line to the pod's `spec`.
 - Docs: the [sizing guide](docs/deploy.md#sizing) promised too much for small servers ("2–4 cores cover hundreds of requests per second"). It now says how many messages one and two CPUs can handle on x86-64 and ARM64.
 
 ## 0.9.2 — 2026-12-25

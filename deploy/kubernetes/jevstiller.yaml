@@ -45,6 +45,7 @@ spec:
       labels: {app: jevstiller}
     spec:
       terminationGracePeriodSeconds: 30
+      enableServiceLinks: false     # or Kubernetes sets JEVSTILLER_PORT=tcp://..., which the server reads as its port
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

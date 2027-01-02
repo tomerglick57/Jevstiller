@@ -51,6 +51,8 @@ kubectl create secret generic jevstiller --from-literal=admin-token=$(openssl ra
 kubectl apply -f deploy/kubernetes/jevstiller.yaml
 ```
 
+If you write your own manifest, set `enableServiceLinks: false` in the pod's `spec`, as this one does, or don't call the Service `jevstiller`. Otherwise Kubernetes sets `JEVSTILLER_PORT` to the Service's address. The server takes that for its own port setting, and stops at start.
+
 More than one replica is not supported. Each task's state is a local SQLite file, and two processes must never share a data directory (DEPLOYMENT_PLAN P2.3). Scale up with CPU/GPU on one pod, or run separate deployments for separate groups of services.
 
 ### pip
