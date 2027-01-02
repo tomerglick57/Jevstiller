@@ -45,13 +45,14 @@ spec:
       labels: {app: jevstiller}
     spec:
       terminationGracePeriodSeconds: 30
+      enableServiceLinks: false     # or Kubernetes sets JEVSTILLER_PORT=tcp://..., which the server reads as its port
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         fsGroup: 10001
       containers:
         - name: jevstiller
-          image: ghcr.io/tomerglick57/jevstiller:0.9.2
+          image: ghcr.io/tomerglick57/jevstiller:0.9.3
           args: ["serve"]
           env:
             # as a variable, not --config: `kubectl exec ... jevstiller admin` then finds the same settings

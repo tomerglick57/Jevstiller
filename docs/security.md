@@ -36,6 +36,32 @@ Controls:
 - `jevstiller admin delete <key>` / `delete-tenant <tenant>`: remove a task or a tenant's tasks completely.
 - Back up the data directory as you would a database of your traffic (`jevstiller backup`). Backups and restored data directories get the same modes (files 0600, directories 0700). Text retention doesn't reach backups: rotate them within the retention period.
 
+## Outgoing connections
+
+The server connects to:
+- **Jev** (`upstream`, by default `api.typesafe.ai:443`), with the requests it forwards;
+- **the Hugging Face Hub** (`huggingface.co`), to download its models. At every start it also asks there whether the model has some optional files, even when the model is on the machine already. `HF_HUB_OFFLINE=1` stops both, and an image with a model baked in sets it ([deploy](deploy.md#models-and-the-network)).
+
+Nothing else. Up to 0.9.2 there was one more, which these pages didn't mention:
+
+### ONNX Runtime's telemetry
+
+ONNX Runtime, the library that runs the text encoder, sends usage reports to Microsoft (`mobile.events.data.microsoft.com:443`). Its packages for Linux and for Macs with Apple silicon have done this by default since version 1.29 (August 2026). Since 0.9.3, Jevstiller turns it off. **No text, question, label or API key was in the reports.**
+
+- **Affected:** every Docker image up to 0.9.2, and every `pip` install up to 0.9.2 with ONNX Runtime 1.29 or later (`pip show onnxruntime`) on Linux or a Mac with Apple silicon. `--encoder hash` and the PyTorch encoders don't use ONNX Runtime.
+- **To turn it off there,** upgrade, or set `ORT_DISABLE_TELEMETRY=1`. In Docker, remove the container and start it again with `docker run -e ORT_DISABLE_TELEMETRY=1 ...` (with a volume for `/data`, as in our commands, it keeps what it has learned). In Compose or Kubernetes, add the variable to the container's environment. With `pip`, stop the server and run `export ORT_DISABLE_TELEMETRY=1` before `jevstiller serve`. You can also block that host: nothing needs it.
+- **What was sent,** about ten seconds after each start:
+  - ONNX Runtime's version, the operating system, the processor and memory, and whether it is a container or a virtual machine; from a Mac also its model and language;
+  - the path of the Python program that runs the server, without its arguments (from a Mac only its name). In the image it is always the same. Elsewhere it can contain a user name, as in `/home/ana/.venv/bin/python`;
+  - two random ids, which ONNX Runtime makes up and keeps in files, so that reports from one machine can be linked. In the Docker image, one of them comes with the image, so it is the same for everyone who runs that image, unless something is mounted at `/tmp`;
+  - with ONNX Runtime 1.29 and 1.30 (the images up to 0.8.1), for as long as the server ran: the model's file name and format, how often it ran, with how many texts at a time and how fast, and the server's CPU and memory use. Later versions send less of this, and only for about 1 start in 100;
+  - and, like any connection, the server's public IP address.
+- **Why no text was in them:** ONNX Runtime never gets one. It gets numbers (a text's tokens, an image's pixels), and the reports count the runs without their input. Only if a run had failed could the error message have named one of those numbers. We read this in ONNX Runtime's source. We also let 0.8.1 and 0.9.2 report to a server of our own: the texts, questions, labels and keys we had marked were in nothing they sent.
+- **What it left on the machine:** a folder `Microsoft/DeveloperTools/.onnxruntime` in `/data/.cache` (the image), `~/.cache` (Linux) or `~/Library/Application Support` (macOS), and the files `.ses` and `mat-debug-*.log` in the temporary folder. You can delete them.
+- **To allow the reports,** set `ORT_DISABLE_TELEMETRY` to `0`, `false`, `no` or `off`. Without the variable, or with any other value, they are off.
+- **In your own Python program,** ONNX Runtime decides once, when it is first imported. If Jevstiller loads it, telemetry is off for all of the program's use of it, and the variable stays set for programs it starts. If your program imports `onnxruntime` before Jevstiller loads an encoder, Jevstiller changes nothing: set the variable yourself.
+- **On Windows,** ONNX Runtime (up to 1.32) connects to nothing itself. It hands such events to Windows, which, according to Microsoft, may send them on if the user has agreed to that. Versions before 1.29 do this too. Jevstiller turns these off too, except for the first three, about the processor, the memory and ONNX Runtime itself: they come while it is being imported.
+
 ## API keys
 
 - The caller's `Authorization` header is forwarded to Jev unchanged; Jevstiller has no Jev key of its own.

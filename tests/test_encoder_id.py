@@ -40,7 +40,7 @@ def test_updating_transformers_keeps_the_ids(monkeypatch, tmp_path):
     preprocessor = tmp_path / "preprocessor_config.json"
     preprocessor.write_text(json.dumps({"size": {"height": 224, "width": 224}}))
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda repo, file, **kw: str(preprocessor))
-    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=bool)))
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(get_num_threads=lambda: 1))
     from jevstiller.encoders._hf import TorchEncoder
     from jevstiller.encoders._image import TorchImageEncoder
     ids = []

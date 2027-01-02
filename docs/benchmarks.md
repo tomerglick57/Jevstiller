@@ -572,6 +572,45 @@ With an instant teacher and 8 callers (Python-bound path): 216 → ~1,900 req/s 
 
 Single runs on this machine varied by 2–4× (other load), hence the medians.
 
+## Training on one CPU (January 2027)
+
+`python benchmarks/training.py` trains in a low-priority worker process, as the server does, and then once more while one request is answered every 20 ms. Medians of 3 runs, before and after alternating (1 run with 10,000 rows), on GitHub's 4-CPU runners on 2027-01-02: x86-64 (AMD EPYC or Intel Xeon) and ARM64 (Neoverse N2 or V3), Python 3.12. Before and after always ran on the same machine; other rows and columns may come from another one. Before is 0.9.2, where a training got two BLAS threads (`train_threads`) on any machine. Now it gets at most one per CPU.
+
+Seconds per training, before → after:
+
+| Training | One CPU, x86-64 | One CPU, ARM64 | Container with `--cpus 1`, x86-64 | The same, ARM64 |
+|---|---|---|---|---|
+| 650 rows × 512, 5 classes (`--rows 650 --dim 512`) | 24.1 → 1.2 | 23.5 → 1.2 | 1.25 → 0.93 | 1.58 → 1.24 |
+| 2,500 rows × 384, 5 classes (the default: a first training) | 7.7 → 0.9 | 7.8 → 1.0 | 0.88 → 0.66 | 1.43 → 1.15 |
+| 2,500 rows × 384, 77 classes (`--classes 77`) | 12.9 → 3.4 | 14.5 → 12.3 | 5.2 → 3.9 | 14.5 → 12.8 |
+| 10,000 rows × 384, 77 classes (`--rows 10000 --classes 77`) | 18.5 → 13.2 | 38.3 → 32.2 | | |
+
+- **One CPU** (`taskset -c 0 python benchmarks/training.py`): two OpenBLAS threads wait for each other in busy loops, and on one CPU each wait lasts until the scheduler switches them. That usually adds about 10 ms to each pass over the data, whatever its size, so small trainings lose most.
+- **A container limited to one CPU** (`docker run --cpus 1`, as in the script, or a Kubernetes CPU limit of 1): the two threads run on two CPUs, so they don't wait like that. But together they use up the container's CPU time early in each 100 ms period, and then everything in it stops until the next one, answers included. While a training ran, the p90 of the answers was 18–36 ms (1.6 ms in one of the six cases), and now it is 1–3 ms. Single answers can still take 20 ms or more, because one thread and the answers together can also reach the limit.
+- **A limit is rounded down.** With `--cpus 1.5` on x86-64, one thread is as fast as two, and the p99 of the answers falls from 15–42 ms to ~1 ms. On ARM64 a training takes 1.3× as long, and answers hardly waited before either.
+- **With more CPUs**, 0.9.3 changed nothing for one training at a time. Two at once: see the next section.
+
+## Two trainings at once on two CPUs (January 2027)
+
+The server trains two questions at once by default (`train_workers = 2`). That is common: when each request asks two questions, both have enough answers at the same moment. Up to 0.9.3, a training took two BLAS threads even then. On two CPUs, these four threads waited for each other in the same busy loops as above. Now the training processes share the CPUs, so each uses one thread there.
+
+`taskset -c 0,1 python benchmarks/training.py`, with and without `--at-once 2`, in a pool of two workers like the server's. Measured as above on 2027-01-02; before is 0.9.3. Seconds per training, before → after:
+
+| Training | Two at once, x86-64 | Two at once, ARM64 | Alone, x86-64 | Alone, ARM64 |
+|---|---|---|---|---|
+| 650 rows × 512, 5 classes | 118 → 2.4 | 121 → 1.3 | 1.4 → 1.2 | 0.8 → 1.2 |
+| 2,500 rows × 384, 5 classes (a first training) | 37 → 1.8 | 9.2 → 1.2 | 1.2 → 1.2 | 0.8 → 1.2 |
+| 2,500 rows × 384, 77 classes | 30 → 5.3 | 78 → 12 | 3.7 → 5.2 | 7.2 → 12 |
+| 10,000 rows × 384, 77 classes | 155 → 30 | 117 → 34 | 18 → 18 | 19 → 34 |
+
+Before, the times of two at once varied a lot: 9 to 122 s for the smallest training on ARM64, for example. Now they hardly vary.
+
+- **A training on its own gets one thread too**, because another one may start at any moment. Where the two CPUs are halves of one core, as on many x86-64 cloud machines, it takes no longer than before. Where they are whole cores (ARM64, and the x86-64 machine that ran the third row), it takes 1.4–1.75× as long. With `train_workers = 1`, trainings take turns, and each can use both CPUs.
+- **Answers** wait less: while two trainings ran, their p90 was 3.1–4.2 ms, and now it is 0.6–1.5 ms.
+- **A container with `--cpus 2`** on a larger machine: the four threads had a CPU each, so they didn't wait like that. But they used up the container's CPU time early in each 100 ms period, so the p90 of the answers was 36–47 ms. Now it is 1 ms or less, and two trainings at once are 1.2–2.1× as fast. One on its own takes 1.3–1.7× as long.
+- **Three CPUs:** a training gets one thread there as well. With `taskset -c 0-2`, two at once are 1.2–1.5× as fast, and one on its own takes 1.4–1.75× as long. With `--cpus 3`, two at once are 1.2–1.5× as fast on x86-64 and take 1.2–1.3× as long on ARM64, and the p90 of the answers meanwhile falls from 10–21 ms to 0.5–1.2 ms.
+- **Four CPUs or more:** nothing changes with the default settings.
+
 ## Many tasks (P2.1)
 
 `python benchmarks/manager.py [--requests 60000]` — 1,000 tasks (clones of one trained task, 384-dim hash encoder), 50 hot tasks get 90% of traffic, `max_loaded=50`, 8 threads, one text per request.
@@ -667,6 +706,31 @@ The script runs the encoder in its `BatchingEncoder` as the server does, with N 
 | Banking77 | 16 / 64 / 256 | 202 / 254 / 269 | 173 / 229 / 267 | 163 / 152 / 224 |
 | AG News | 16 / 64 / 256 | 69 / 84 / 81 | 42 / 73 / 67 | 48 / 31 / 49 |
 | Synthetic | 16 / 64 / 256 | 157 / 179 / 171 | 152 / 195 / 189 | 144 / 149 / 177 |
+
+## The encoder on few CPUs (January 2027)
+
+`python benchmarks/encoders.py --sets banking77 --callers 1 16 64 --seconds 10`, in the Docker image of 0.9.2 with its CPUs limited by `docker run` (the whole command is in the script), on GitHub's 4-CPU runners on 2027-01-02. Before is 0.9.2, where ONNX Runtime chose the number of threads. Now the encoder gets at most one per CPU the process may use. Means of two runs of 8 to 10 seconds, before and after in turns on the same machine; other rows may come from another one (x86-64: AMD EPYC or Intel Xeon; ARM64: Neoverse N2).
+
+At low load, one caller sends a text every 20 ms, or as soon as the last one is done. 16 and 64 callers each send the next text as soon as the last one is done. Before → after:
+
+| Container | Processor | Low load, p50 / p90 | CPU time per text | 16 callers | 64 callers |
+|---|---|---|---|---|---|
+| `--cpus 1` | x86-64 | 10.8 / 80 → 8.4 / 13 ms | 47 → 9 ms | 34 → 87 texts/s | 41 → 109 texts/s |
+| | ARM64 | 29 / 83 → 16 / 27 ms | 51 → 18 ms | 28 → 37 | 37 → 49 |
+| `--cpuset-cpus 0` | x86-64 | 15 / 22 → 6.6 / 9.7 ms | 20 → 7 ms | 68 → 146 | 86 → 161 |
+| | ARM64 | 75 / 124 → 18 / 30 ms | 84 → 20 ms | 12 → 38 | 16 → 48 |
+| `--cpus 2` | x86-64 | 7.2 / 48 → 6.8 / 10 ms | 55 → 27 ms | 62 → 126 | 71 → 164 |
+| | ARM64 | 8.1 / 51 → 10.8 / 16 ms | 56 → 32 ms | 60 → 75 | 79 → 91 |
+| no limit (4 CPUs) | x86-64 | 5.3 / 9.0 → 5.4 / 8.8 ms | 66 → 66 ms | 152 → 160 | 188 → 181 |
+| | ARM64 | 6.2 / 10 → 6.2 / 10 ms | 65 → 66 ms | 141 → 135 | 167 → 166 |
+
+- **Why:** ONNX Runtime starts a thread per core of the machine (on some AMD processors two), whatever the process may use. After each text, they keep waiting for the next one in a busy loop. In a container with a CPU limit they use up its CPU time early in each 100 ms period, and then everything in it stops until the next one. On a single CPU they wait for each other.
+- **With `--cpus 2`** the encoder gets two threads. One (`-e ORT_INTRA_OP_NUM_THREADS=1`) was slower: on an AMD EPYC 7763 10 / 14 instead of 6.1 / 9.1 ms at low load and 77 instead of 127 texts/s with 16 callers, on ARM64 19 / 29 instead of 11 / 16 ms and 36 instead of 74 texts/s. GitHub's x86-64 runners have two cores, so on most of them ONNX Runtime chose two threads before too, and nothing changes there. The row above is the AMD EPYC 7763, where it was four.
+- **Machines with more CPUs were hit harder**, because more threads shared the same limit. On a 16-CPU machine with other work on it, where ONNX Runtime starts 8 threads, `--cpus 2` went from 95 / 101 to 28 / 47 ms at low load, and from 20 to 45 texts/s with 16 callers.
+- **The price: a text that comes alone takes a little longer.** With five texts a second (`--callers 1 --every-ms 200`) the old threads rarely used up the CPU time. There, `--cpus 1` went from 7.5 / 10 to 10 / 14 ms on x86-64, and from 12 / 20 to 18 / 31 ms on ARM64.
+- **A limit is rounded down**, so `--cpus 1.5` gives one thread. At low load that costs less CPU time than two (11 instead of 27 ms per text on x86-64, 20 instead of 31 on ARM64), which leaves more for trainings and the rest of the server. But two embed more under load, and one can embed less than before. With 16 callers, before, with one and with two threads: 39, 74 and 97 texts/s on an AMD EPYC 7763; 99, 91 and 107 on an Intel Xeon 8370C; 46, 37 and 54 on ARM64 (Neoverse V3). `ORT_INTRA_OP_NUM_THREADS=2` gives you two.
+- **The embeddings are the same**, and so are the encoder ids: with `--embeddings` and `--same-as`, the largest difference is 0.0 on 2,048 texts of each of the four sets, with `--cpus 1`, `2`, `3` and no limit, on x86-64 and ARM64.
+- **PyTorch on a CPU** (`--backend torch`) takes the CPUs of `--cpuset-cpus` into account by itself, but not a container's limit. With `--cpus 1`, low load went from 15 / 60 to 19 / 24 ms on x86-64 and from 92 / 97 to 32 / 41 ms on ARM64 (one run each). Its embeddings are the same too.
 
 ## Soak (P6.6)
 

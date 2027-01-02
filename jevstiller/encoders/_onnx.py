@@ -2,12 +2,32 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 
+from .._cpus import cores, usable_cpus
 from ._hf import default_pooling, length_batches
+from ._ort import load_onnxruntime
+
+
+def session_options(ort, threads: int = 0):
+    """A session's options, with `threads` threads. 0: as many as ONNX Runtime starts by itself, one per core of the
+    machine, unless this process may use only some of its CPUs. ONNX Runtime doesn't check that, and its threads keep
+    a CPU busy for a while after each text. In a container with a CPU limit they used up its CPU time, and every text
+    waited for the next period; on one CPU they waited for each other. So then it is one thread per usable CPU, and at
+    most one per core, because three threads on two cores were slower than two. `ORT_INTRA_OP_NUM_THREADS`, which ONNX
+    Runtime reads since 1.29, still wins."""
+    so = ort.SessionOptions()
+    so.log_severity_level = 3
+    cpus, physical = usable_cpus(), cores()
+    machine = max(os.cpu_count() or 1, physical)         # PYTHON_CPU_COUNT and LXC can make cpu_count() the process's
+    if not threads and cpus < machine and not os.environ.get("ORT_INTRA_OP_NUM_THREADS"):
+        threads = min(cpus, physical)
+    so.intra_op_num_threads = threads
+    return so
 
 
 def batch_tokenizer(tok, max_length: int):
@@ -27,7 +47,7 @@ class OnnxEncoder:
     def __init__(self, repo: str = "Xenova/bge-small-en-v1.5", file: str = "onnx/model.onnx",
                  device: str = "auto", pooling: str | None = None, max_length: int = 256,
                  batch_size: int | None = None):
-        import onnxruntime as ort
+        ort = load_onnxruntime()
         from tokenizers import Tokenizer
 
         from ._hub import hub_file
@@ -45,9 +65,7 @@ class OnnxEncoder:
         cpu = ["CPUExecutionProvider"]
         want = ["CUDAExecutionProvider", *cpu] if device in ("auto", "cuda") else cpu
         providers = [p for p in want if p in avail] or ["CPUExecutionProvider"]
-        so = ort.SessionOptions()
-        so.log_severity_level = 3
-        self.sess = ort.InferenceSession(str(model_path), so, providers=providers)
+        self.sess = ort.InferenceSession(str(model_path), session_options(ort), providers=providers)
         self.device = "cuda" if providers[0].startswith("CUDA") else "cpu"
         # On CPU, length-sorted batches of 8 beat 16 and 64 on real text at 16-256 concurrent callers (bge-small,
         # benchmarks/encoders.py, docs/benchmarks.md); a GPU wants bigger batches

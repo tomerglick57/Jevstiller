@@ -13,14 +13,15 @@ export TYPESAFE_BASE_URL=http://jevstiller:8080
 ### Docker
 
 ```bash
-docker run -d --name jevstiller -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstiller:0.9.2
+docker run -d --name jevstiller -p 8080:8080 -v jevstiller-data:/data ghcr.io/tomerglick57/jevstiller:0.9.3
 curl -s localhost:8080/readyz
 ```
 
 About the image:
 - Published for every release for linux/amd64 and linux/arm64: `ghcr.io/tomerglick57/jevstiller:<version>` (also `:<major>.<minor>` and `:latest`), with build provenance and an SBOM attached.
 - CPU, ONNX Runtime, bge-small baked in. It runs as uid 10001, with `/data` as the volume, and needs no network except to Jev: with a model baked in, it never contacts the Hugging Face Hub ([Models and the network](#models-and-the-network)).
-- It works with a read-only root filesystem when `/tmp` is writable, and with all capabilities dropped. `deploy/smoke_test.py` checks this, and more, against any image: `python deploy/smoke_test.py ghcr.io/tomerglick57/jevstiller:0.9.2`. CI runs it on every image build.
+  - Images up to 0.9.2 also send usage reports to Microsoft ([how to turn that off](security.md#onnx-runtimes-telemetry)).
+- It works with a read-only root filesystem when `/tmp` is writable, and with all capabilities dropped. `deploy/smoke_test.py` checks this, and more, against any image: `python deploy/smoke_test.py <image>`. CI runs it on every image build, on amd64 and on arm64.
 
 To build it yourself: `docker build -t jevstiller .`. Every package in the build is hash-checked: the dependencies from `uv.lock`, and the build tools (the build backend, `build`, `uv`) from `build-requirements.txt`. The project is built without build isolation, so nothing unpinned is fetched. Build arguments: `PRELOAD_ENCODER` (default `small`; `base`, or empty, which downloads on first start), `PRELOAD_IMAGES` (default none; an image encoder such as `siglip`, with `EXTRAS=images`), `EXTRAS` (default none; `gpu` adds PyTorch, `images` adds Pillow), `PYTHON=3.12`.
 
@@ -28,7 +29,7 @@ To build it yourself: `docker build -t jevstiller .`. Every package in the build
 1. Build on a CUDA base image with `--build-arg EXTRAS=gpu` (adds PyTorch), e.g. start from `nvidia/cuda:13.4.3-cudnn-runtime-ubuntu24.04` and install Python 3.12 (Ubuntu 24.04's `python3`). CUDA images aren't rebuilt for every Ubuntu security update, so run `apt-get update && apt-get -y upgrade` in the build, and rebuild regularly.
 2. Run with `--gpus all`. With CUDA available, the encoder runs on PyTorch automatically.
 
-The encoder is the only GPU user. On CPU, bge-small encodes about 1.6–7 ms per text. Measured student-path throughput on CPU is about 130 messages/s per process, bounded by the encoder; a GPU raises it to ~2,000/s.
+The encoder is the only GPU user. On a 16-CPU machine, bge-small encodes about 1.6–7 ms per text, and the measured student-path throughput is about 130 messages/s per process, bounded by the encoder; a GPU raises it to ~2,000/s. For fewer CPUs, see [Sizing](#sizing).
 
 ### docker compose
 
@@ -49,6 +50,8 @@ docker compose up -d
 kubectl create secret generic jevstiller --from-literal=admin-token=$(openssl rand -hex 32)
 kubectl apply -f deploy/kubernetes/jevstiller.yaml
 ```
+
+If you write your own manifest, set `enableServiceLinks: false` in the pod's `spec`, as this one does, or don't call the Service `jevstiller`. Otherwise Kubernetes sets `JEVSTILLER_PORT` to the Service's address. The server takes that for its own port setting, and stops at start.
 
 More than one replica is not supported. Each task's state is a local SQLite file, and two processes must never share a data directory (DEPLOYMENT_PLAN P2.3). Scale up with CPU/GPU on one pod, or run separate deployments for separate groups of services.
 
@@ -92,7 +95,7 @@ Start from `deploy/jevstiller.toml`. Every key is in [configuration.md](configur
 | How close to Jev? | `target_agreement` (per task via the admin API) | 0.98 |
 | Does your code act on Jev's `confidence` (e.g. review below 0.6)? | `confidence_floor` (per task via the admin API) | none |
 | Which Jev version? Pin one: when `jev-latest` moves, every question goes back to Jev for a while ([compatibility](compatibility.md#pin-a-jev-version)). | `TYPESAFE_DEFAULT_MODEL=jev-1.16.0`, in the calling services | `jev-latest` |
-| How much CPU for training? | `train_workers` (× 2 threads each) | 2 |
+| How much CPU for training? | `train_workers` (× 2 threads each; where there are fewer CPUs, they share them) | 2 |
 
 Secrets (`admin_token`, `access_token`) belong in files or environment variables, not flags (flags show in the process list). `jevstiller config` prints the effective settings with secrets redacted.
 
@@ -142,14 +145,14 @@ docker run -e JEVSTILLER_IMAGES=siglip -p 8080:8080 -v jevstiller-data:/data jev
 
 ### Sizing
 
-Measured on a 16-vCPU VM (docs/benchmarks.md):
+Measured on a 16-vCPU VM, and the CPU on servers with 1 to 4 CPUs (docs/benchmarks.md):
 
 | Resource | Guide |
 |---|---|
-| CPU | Serving is about 2–5 ms of CPU per locally answered request with a real encoder, plus training bursts capped at `train_workers × 2` cores (low priority). 2–4 cores cover hundreds of requests per second. |
+| CPU | Most of it goes to the text encoder. One CPU embeds about 90–160 short messages per second on x86-64 and 40–50 on ARM64, and two CPUs 120–380 and 75–90 ([benchmarks](benchmarks.md#the-encoder-on-few-cpus-january-2027)). The rest of a locally answered request takes a few more ms of CPU. What the encoder has no time for is forwarded to Jev. Trainings come on top, in bursts of up to `train_workers × 2` cores at low priority. Start with 2–4 CPUs, and take more on ARM64 or for hundreds of requests per second. |
 | Memory | ~70 MB base, the encoder (~150 MB for bge-small ONNX), and ~2–8 MB per loaded task (`max_loaded`, default 64). Plan 2 GB, and cap it with `max_memory_mb`. Set `max_loaded` above the number of tasks that are active at once: below it, tasks reload from disk many times a second. That is safe (memory stays flat: a 20-minute soak with 20 active tasks and `max_loaded = 12` held ~160 MB, and the audit and calibration draws continue across reloads) but costs CPU and disk reads, and slows each task's learning. |
 | Disk | Per task, bounded. The store keeps at most ~80,000 rows (`max_train_samples` + `max_calib_samples` + `keep_local_rows`) of ~3–4 KB each (text, embedding, answers and indexes): ~300 MB for a busy task, less for a quiet one. Add ~8 MB per kept model version (production, shadow and at most `keep_versions`, 3, of each finished state). `idle_ttl_days` deletes tasks nobody uses. |
-| Network | Only to the upstream (`api.typesafe.ai:443`) and from the callers. |
+| Network | To the upstream (`api.typesafe.ai:443`) and from the callers. Nothing else from an image with its models baked in ([outgoing connections](security.md#outgoing-connections)). |
 
 ## Upgrade
 

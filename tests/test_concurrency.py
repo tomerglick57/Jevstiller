@@ -1,12 +1,15 @@
 """P1: teacher calls overlap, training stays off the request path, audit rate holds, failures stay local."""
+import os
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
 
 import pytest
+from threadpoolctl import threadpool_info
 
 import jevstiller._core as core
-from jevstiller import Config, Jevstiller, TeacherError
+import jevstiller._training as training
+from jevstiller import Config, Jevstiller, TeacherError, TrainScheduler, _cpus
 
 
 def _cfg(**kw):
@@ -151,16 +154,17 @@ def test_config_and_mode_validation(tmp_path, task, teacher):
     js.close()
 
 
+def _blas_threads():                                     # empty when threadpoolctl sees no BLAS library
+    return {i["num_threads"] for i in threadpool_info() if i["user_api"] == "blas"}
+
+
 def test_fit_caps_blas_threads(monkeypatch):
     import numpy as np
-    from threadpoolctl import threadpool_info
-
-    import jevstiller._training as training
     seen = []
     real = training._fit
 
     def spy(*a, **kw):
-        seen.append({i["num_threads"] for i in threadpool_info() if i["user_api"] == "blas"})
+        seen.append(_blas_threads())
         return real(*a, **kw)
     monkeypatch.setattr(training, "_fit", spy)
     rng = np.random.default_rng(0)
@@ -168,7 +172,84 @@ def test_fit_caps_blas_threads(monkeypatch):
     Y = np.eye(2, dtype=np.float32)[rng.integers(0, 2, 200)]
     kw = dict(budget=0.05, delta=0.05, ood_quantile=0.99, ood_k=5, epochs=50, l2=1e-6, patience=2, seed=0)
     training.fit_candidate(X, Y, None, X, Y.argmax(1), threads=1, **kw)
-    assert seen[-1] in ({1}, set())                  # set(): no BLAS library visible to threadpoolctl
+    assert seen[-1] in ({1}, set())
+
+
+@pytest.mark.skipif(not hasattr(os, "sched_setaffinity"), reason="limits the CPUs the test may use")
+def test_training_on_one_cpu_uses_one_blas_thread(tmp_path, task, world, teacher, monkeypatch):
+    """By default a training asks for two. On one CPU those waited for each other in busy loops, and a small training
+    took 20 times as long."""
+    seen = []
+    real = training.LinearStudent.predict_proba
+
+    def spy(self, X):
+        seen.append(_blas_threads())
+        return real(self, X)
+    js = Jevstiller(task, teacher, tmp_path, config=_cfg(training="manual", student_epochs=100))
+    js.classify_batch([t for t, _ in world.sample(1500)])
+    monkeypatch.setattr(training.LinearStudent, "predict_proba", spy)
+    cpus = os.sched_getaffinity(0)
+    os.sched_setaffinity(0, {min(cpus)})                 # as `taskset -c 0` does, for this thread
+    try:
+        js.promote(js.train_now().version)
+        js.train_now()                                   # also scores the version in production
+        fits = len(seen)
+        js.set_target(0.96)
+        js.maintain()                                    # picks that version's threshold again
+    finally:
+        os.sched_setaffinity(0, cpus)
+    js.close()
+    assert js.cfg.train_threads == 2 and len(seen) > fits >= 3
+    assert all(s in ({1}, set()) for s in seen), seen
+
+
+@pytest.mark.parametrize("limit, cpus", [("100000 100000", 1), ("50000 100000", 1), ("190000 100000", 1),
+                                         ("200000 100000", 2), ("800000 100000", 4), ("max 100000", 4), (None, 4)])
+def test_a_containers_cpu_limit_counts(tmp_path, monkeypatch, limit, cpus):
+    """`docker run --cpus 1` on a machine with four CPUs: the process sees all four, and the limit only in its cgroup."""
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 4, raising=False)      # Python 3.13; used if it exists
+    monkeypatch.setattr(_cpus, "_LIMIT_FILE", tmp_path / "cpu.max")
+    if limit:
+        (tmp_path / "cpu.max").write_text(limit + "\n")
+    assert _cpus.usable_cpus() == cpus
+    before = _blas_threads()
+    with training._cap_blas(2):
+        assert _blas_threads() in ({min(cpus, 2)}, set())
+    with training._cap_blas(0):                          # train_threads = 0: no cap
+        assert _blas_threads() == before
+
+
+@pytest.mark.parametrize("found, cpus", [(8, 8), (None, 1)])
+def test_without_an_affinity_every_cpu_counts(tmp_path, monkeypatch, found, cpus):       # macOS and Windows
+    monkeypatch.delattr(os, "process_cpu_count", raising=False)
+    monkeypatch.delattr(os, "sched_getaffinity", raising=False)
+    monkeypatch.setattr(os, "cpu_count", lambda: found)
+    monkeypatch.setattr(_cpus, "_LIMIT_FILE", tmp_path / "cpu.max")
+    assert _cpus.usable_cpus() == cpus
+
+
+def _threads_per_training(cpus):                         # runs in a training worker, and changes only that process
+    training.usable_cpus = lambda: cpus
+    with training._cap_blas(2):
+        return _blas_threads()
+
+
+@pytest.mark.parametrize("workers, threads", [(1, [1, 2, 2, 2]), (2, [1, 1, 1, 2]), (3, [1, 1, 1, 1])])
+def test_trainings_at_once_share_the_cpus(workers, threads):
+    """The server trains two questions at once by default. Each took two threads, even on two CPUs. Those four waited
+    for each other in busy loops, and two small trainings took up to two minutes each instead of 2.5 s or less."""
+    with training.train_pool(workers) as pool:
+        seen = [pool.submit(_threads_per_training, cpus).result(60) for cpus in (1, 2, 3, 4)]
+    assert all(s in ({t}, set()) for s, t in zip(seen, threads, strict=True)), seen
+
+
+def test_the_servers_trainings_share_the_cpus():
+    sched = TrainScheduler(workers=2)                    # as `jevstiller serve` makes it
+    try:
+        assert sched.submit(_threads_per_training, 2).result(60) in ({1}, set())
+    finally:
+        sched.shutdown()
+    assert training._at_once == 1                        # this process is no worker: a fit here may use every CPU
 
 
 def test_failed_fit_leaves_no_staging_dir(tmp_path, task, world, teacher, monkeypatch):

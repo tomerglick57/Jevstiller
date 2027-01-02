@@ -233,7 +233,7 @@ class Config:
                                         # inline: train inside classify_batch (deterministic replays, tests)
                                         # manual: never automatically; call maintain() / train_now()
     maintenance_interval_s: float = 1.0  # background: at most one maintenance pass per interval
-    train_threads: int = 2              # BLAS threads per fit (0 = library default, i.e. every core)
+    train_threads: int = 2              # BLAS threads per fit, at most its share of the CPUs (0 = library default: all)
     teacher_change: str = "fallback"    # the teacher's resolved model changed (e.g. jev-latest moved):
                                         # fallback: all traffic to the teacher until a student of the new
                                         #   model passes shadow; audit: keep serving, raise the audit rate,

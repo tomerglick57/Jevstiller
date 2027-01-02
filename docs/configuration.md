@@ -62,7 +62,7 @@ The price is coverage. On the five benchmark datasets it was 4–12 points at a 
 | `shadow_min_samples` | `1000` | Requests a candidate runs alongside production before it's judged. |
 | `training` | `"background"` | `background`: a worker thread per task runs maintenance off the request path. `inline`: maintenance runs inside `classify_batch` (deterministic; for replays and tests). `manual`: only when you call `maintain()` / `train_now()`. |
 | `maintenance_interval_s` | `1.0` | Background mode: at most one maintenance pass per interval per task. |
-| `train_threads` | `2` | BLAS threads per fit (0 = library default, i.e. every core). An uncapped fit takes the CPU away from serving. |
+| `train_threads` | `2` | BLAS threads per fit, and never more than its share of the CPUs the process may use. The training processes divide them (`train_workers`, 2 by default), so with fewer than four CPUs a fit gets one thread. A container's CPU limit counts too, rounded down (`docker run --cpus`, a Kubernetes CPU limit; read from cgroup v2). `0`: the library's default, i.e. every core. An uncapped fit takes the CPU away from serving. |
 
 ### Student and OOD gate
 
@@ -125,7 +125,7 @@ The price is coverage. On the five benchmark datasets it was 4–12 points at a 
 | `janitor_interval_s` | `5.0` | How often the janitor unloads, persists last-seen times, and cleans up. |
 | `blas_threads` | `1` | Caps BLAS threads process-wide for serving (2.4× throughput at 50 tasks). `None` leaves it alone. |
 
-`TrainScheduler(workers=2, niceness=10, max_retries=2, retry_backoff_s=30.0, pool_factory=None)`: `workers` caps concurrent trainings, and workers run at lower OS priority. Budget about `workers × Config.train_threads` cores for training.
+`TrainScheduler(workers=2, niceness=10, max_retries=2, retry_backoff_s=30.0, pool_factory=None)`: `workers` caps concurrent trainings, and workers run at lower OS priority. Budget about `workers × Config.train_threads` cores for training. Where there are fewer, the workers share them equally.
 
 `BatchingEncoder(inner, max_batch=256, max_wait_ms=0.0, max_chars=32768)`: merges concurrent `encode` calls into one batch without waiting when idle. The encoder sees at most `max_chars` characters of a text.
 
@@ -221,7 +221,7 @@ Environment variables use the setting's name in upper case: `JEVSTILLER_PORT`, `
 | `idle_ttl_days` | none | | Delete tasks unused this long (> 0). |
 | `text_retention_days` | none | `--text-retention-days` | Securely blank stored request text older than this (hourly; > 0). |
 | `store_text` | `true` | `--no-store-text` | `false`: keep only an HMAC and the embedding of each request. `store_text = false` under `[engine]` works too: either one saying `false` wins. |
-| `train_workers` | `2` | `--train-workers` | Training processes (low priority). Budget ≈ workers × `Config.train_threads` cores. |
+| `train_workers` | `2` | `--train-workers` | Training processes (low priority): how many questions can train at once. Budget ≈ workers × `Config.train_threads` cores. Where there are fewer, they share them equally, with at least one thread each. |
 | `blas_threads` | `1` | | BLAS threads for serving (process-wide). |
 
 ### [encoder]
@@ -232,6 +232,8 @@ Environment variables use the setting's name in upper case: `JEVSTILLER_PORT`, `
 | `backend` | `auto` | `--backend` | `onnx` / `torch` |
 | `device` | `auto` | `--device` | `cpu` / `cuda` |
 | `images` | none | `--images` | Learn questions about images (experimental, as Jev's images are). `auto`: SigLIP so400m on a GPU (PyTorch, ~33 ms an image on an RTX 3090), SigLIP B/16 elsewhere (ONNX, ~130 ms on 4 CPU cores), the way text picks PyTorch on a GPU. Or a name: `siglip-so400m` (the best overall), `siglip-384`, `siglip-large`, `siglip`, `clip`; or `onnx:<repo>`. `backend` and `device` apply to it as to text. Needs `pip install "jevstiller[images]"` (Pillow 13 or later), plus `jevstiller[gpu]` for PyTorch. The model downloads on first start (so400m: 3.5 GB; `siglip`'s ONNX: 372 MB); the Docker image needs it baked in (`--build-arg PRELOAD_IMAGES`, [deploy](deploy.md)). Unset: requests with images are forwarded, as before, and tasks about images are kept, unloaded. Which model does what: [coverage](coverage.md). |
+
+**How many threads it uses.** On a CPU, one per core. Where the process may use fewer CPUs (a container's CPU limit, a cpuset, `taskset`), one per CPU it may use, and at most one per core. A limit is rounded down, so 1.5 CPUs give one thread, which leaves CPU time for trainings. While none runs, two embed more texts under load ([benchmarks](benchmarks.md#the-encoder-on-few-cpus-january-2027)). To choose the number for the ONNX encoders yourself, set ONNX Runtime's own variable, such as `ORT_INTRA_OP_NUM_THREADS=2` (ONNX Runtime 1.29 or later, as in the Docker image).
 
 ### [engine] and [tasks]
 
