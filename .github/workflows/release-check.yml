@@ -13,6 +13,10 @@ on:
         required: true
       new:
         description: The published version to check, e.g. 0.9.4. Before a release, leave this empty
+  workflow_call:
+    inputs:
+      old: {type: string}
+      new: {type: string}
   pull_request:                         # a change to the check itself: as before a release, against the newest one
     paths:
       - deploy/upgrade_test.py

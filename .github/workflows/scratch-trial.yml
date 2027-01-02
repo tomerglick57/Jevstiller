@@ -1,0 +1,11 @@
+name: scratch trial of the release check
+# Temporary: runs release-check.yml as it is, for a push to this branch.
+on:
+  push:
+    branches: [scratch-must-fail]
+permissions:
+  contents: read
+jobs:
+  must-fail:
+    uses: ./.github/workflows/release-check.yml
+    with: {old: 0.9.1, new: 0.9.2}
