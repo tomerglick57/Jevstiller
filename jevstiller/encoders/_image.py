@@ -16,6 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ._ort import load_onnxruntime
+
 # Jev's limits for an image (docs.typesafe.ai/go/images, 2026-10-14)
 MIN_SIDE, MAX_SIDE = 280, 1568
 MIN_PIXELS, MAX_PIXELS = 78_400, 2_458_624
@@ -162,7 +164,7 @@ class OnnxImageEncoder:
 
     def __init__(self, repo: str = "Xenova/siglip-base-patch16-224", file: str = "onnx/vision_model.onnx",
                  device: str = "auto", batch_size: int = 16, threads: int = 0):
-        import onnxruntime as ort
+        ort = load_onnxruntime()
 
         from ._hub import hub_file
         self.repo, self.file, self.batch_size = repo, file, batch_size

@@ -43,8 +43,10 @@ RUN pip install --no-cache-dir --no-index --find-links /wheels --require-hashes 
  && pip install --no-cache-dir --no-index --no-deps /dist/*.whl \
  && pip uninstall --yes pip \
  && rm -rf /wheels /dist /tmp/requirements.txt
+# ONNX Runtime reports to Microsoft unless it is told not to (docs/security.md). Set before anything here loads it.
 ENV JEVSTILLER_DATA_DIR=/data \
     HF_HOME=/models \
+    ORT_DISABLE_TELEMETRY=1 \
     PYTHONUNBUFFERED=1
 # Bake the encoder into the image so the container needs no network except to Jev.
 RUN if [ -n "$PRELOAD_ENCODER" ]; then \

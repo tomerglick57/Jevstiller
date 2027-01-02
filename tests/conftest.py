@@ -1,6 +1,11 @@
+import os
+
 import pytest
 
 from jevstiller import SyntheticTeacher, SyntheticWorld, Task
+
+# the tests need no network, and neither may ONNX Runtime, where a test imports it itself (tests/test_telemetry.py)
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
 LABELS = ["billing", "technical", "cancellation", "sales", "other"]
 
