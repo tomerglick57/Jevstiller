@@ -588,8 +588,28 @@ Seconds per training, before → after:
 - **One CPU** (`taskset -c 0 python benchmarks/training.py`): two OpenBLAS threads wait for each other in busy loops, and on one CPU each wait lasts until the scheduler switches them. That usually adds about 10 ms to each pass over the data, whatever its size, so small trainings lose most.
 - **A container limited to one CPU** (`docker run --cpus 1`, as in the script, or a Kubernetes CPU limit of 1): the two threads run on two CPUs, so they don't wait like that. But together they use up the container's CPU time early in each 100 ms period, and then everything in it stops until the next one, answers included. While a training ran, the p90 of the answers was 18–36 ms (1.6 ms in one of the six cases), and now it is 1–3 ms. Single answers can still take 20 ms or more, because one thread and the answers together can also reach the limit.
 - **A limit is rounded down.** With `--cpus 1.5` on x86-64, one thread is as fast as two, and the p99 of the answers falls from 15–42 ms to ~1 ms. On ARM64 a training takes 1.3× as long, and answers hardly waited before either.
-- **Two and four CPUs:** nothing changes for one training at a time.
-- **Two trainings at once on two CPUs** still wait like that, because their four threads share two CPUs. The server trains two questions at once by default (`train_workers = 2`). With two `benchmarks/training.py` started together, a first training took 22 s on x86-64 and 7.0 s on ARM64, against 1.6 s and 1.1 s with `train_threads = 1`. That is the better setting there, although on ARM64 a training on its own then takes 1.1 s instead of 0.7 s (on x86-64 it makes no difference).
+- **With more CPUs**, 0.9.3 changed nothing for one training at a time. Two at once: see the next section.
+
+## Two trainings at once on two CPUs (January 2027)
+
+The server trains two questions at once by default (`train_workers = 2`). That is common: when each request asks two questions, both have enough answers at the same moment. Up to 0.9.3, a training took two BLAS threads even then. On two CPUs, these four threads waited for each other in the same busy loops as above. Now the training processes share the CPUs, so each uses one thread there.
+
+`taskset -c 0,1 python benchmarks/training.py`, with and without `--at-once 2`, in a pool of two workers like the server's. Measured as above on 2027-01-02; before is 0.9.3. Seconds per training, before → after:
+
+| Training | Two at once, x86-64 | Two at once, ARM64 | Alone, x86-64 | Alone, ARM64 |
+|---|---|---|---|---|
+| 650 rows × 512, 5 classes | 118 → 2.4 | 121 → 1.3 | 1.4 → 1.2 | 0.8 → 1.2 |
+| 2,500 rows × 384, 5 classes (a first training) | 37 → 1.8 | 9.2 → 1.2 | 1.2 → 1.2 | 0.8 → 1.2 |
+| 2,500 rows × 384, 77 classes | 30 → 5.3 | 78 → 12 | 3.7 → 5.2 | 7.2 → 12 |
+| 10,000 rows × 384, 77 classes | 155 → 30 | 117 → 34 | 18 → 18 | 19 → 34 |
+
+Before, the times of two at once varied a lot: 9 to 122 s for the smallest training on ARM64, for example. Now they hardly vary.
+
+- **A training on its own gets one thread too**, because another one may start at any moment. Where the two CPUs are halves of one core, as on many x86-64 cloud machines, it takes no longer than before. Where they are whole cores (ARM64, and the x86-64 machine that ran the third row), it takes 1.4–1.75× as long. With `train_workers = 1`, trainings take turns, and each can use both CPUs.
+- **Answers** wait less: while two trainings ran, their p90 was 3.1–4.2 ms, and now it is 0.6–1.5 ms.
+- **A container with `--cpus 2`** on a larger machine: the four threads had a CPU each, so they didn't wait like that. But they used up the container's CPU time early in each 100 ms period, so the p90 of the answers was 36–47 ms. Now it is 1 ms or less, and two trainings at once are 1.2–2.1× as fast. One on its own takes 1.3–1.7× as long.
+- **Three CPUs:** a training gets one thread there as well. With `taskset -c 0-2`, two at once are 1.2–1.5× as fast, and one on its own takes 1.4–1.75× as long. With `--cpus 3`, two at once are 1.2–1.5× as fast on x86-64 and take 1.2–1.3× as long on ARM64, and the p90 of the answers meanwhile falls from 10–21 ms to 0.5–1.2 ms.
+- **Four CPUs or more:** nothing changes with the default settings.
 
 ## Many tasks (P2.1)
 

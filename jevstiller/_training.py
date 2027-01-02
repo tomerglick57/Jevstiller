@@ -6,7 +6,7 @@ with a ProcessPoolExecutor as `train_executor` the serving process does no heavy
 parsing, no large pickles). It runs the same way in the calling thread when there is no executor.
 
 The fit is BLAS-bound, and BLAS uses every core by default: one fit would take the CPU away from serving
-whether it runs in a thread or another process. `threads` caps it, and it never gets more threads than CPUs.
+whether it runs in a thread or another process. `threads` caps it, and it never gets more than its share of the CPUs.
 """
 from __future__ import annotations
 
@@ -32,12 +32,16 @@ from ._task import noul_labels, noul_scores
 FIT_PARAMS = ("budget", "delta", "ood_quantile", "ood_k", "epochs", "l2", "patience", "seed", "threads",
               "confidence_floor", "cutoffs")
 
+_at_once = 1              # how many trainings may run at once on these CPUs: in a worker of a `train_pool`, its size
+
 
 def _cap_blas(threads: int) -> threadpool_limits:
-    """A context with at most `threads` BLAS threads (0: no cap), and never more than there are CPUs. Two OpenBLAS
-    threads on one CPU wait for each other in a busy loop until the scheduler switches them, thousands of times per
-    fit: a small one took 20 times as long as with one thread."""
-    return threadpool_limits(limits=min(threads, usable_cpus()) if threads > 0 else None, user_api="blas")
+    """A context with at most `threads` BLAS threads (0: no cap), and never more than this training's share of the
+    CPUs. OpenBLAS's threads wait for each other in busy loops. Where they have to share a CPU, each wait lasts until
+    the scheduler switches them, thousands of times per fit: with two threads, a small fit on one CPU took 24 s instead
+    of 1.2 s, and two small ones at once on two CPUs took up to two minutes each instead of 2.5 s or less."""
+    share = max(usable_cpus() // _at_once, 1)
+    return threadpool_limits(limits=min(threads, share) if threads > 0 else None, user_api="blas")
 
 
 @dataclass
@@ -60,14 +64,14 @@ def fit_candidate(X: np.ndarray, Y: np.ndarray, w: np.ndarray | None, Xc: np.nda
     """X, Y, w: training embeddings, teacher distributions, importance weights (None = unweighted).
     Xc, yc: IID calibration embeddings and teacher argmax indices. `budget` is the disagreement budget the
     policy is fitted at (already reduced by any headroom). `threads`: BLAS threads for the fit, at most one per
-    CPU (0 = no cap). The cap is process-wide while the fit runs, so in thread mode serving shares it; serving's
-    matrices are small enough not to notice. `deferred_labels` (names from `labels`): the policy never lets the
-    student answer when it predicts one of them. `confidence_floor` (Task.confidence_floor) with `yc_conf`, the
-    teacher's confidence on each calibration row: a row the teacher answered with less confidence than the
-    floor counts as a disagreement wherever the student would answer it. `cutoffs` (Task.cutoffs, a yes/no task)
-    with `Yc`, the teacher's distribution on each calibration row, and `labels` ("false", "true"): the student
-    agrees when its yes probability falls on the same side of the cut-offs as the teacher's, and the routing
-    score is its distance from the nearest cut-off."""
+    CPU, and in a `train_pool` at most its share of them (0 = no cap). The cap is process-wide while the fit runs,
+    so in thread mode serving shares it; serving's matrices are small enough not to notice. `deferred_labels`
+    (names from `labels`): the policy never lets the student answer when it predicts one of them.
+    `confidence_floor` (Task.confidence_floor) with `yc_conf`, the teacher's confidence on each calibration row: a
+    row the teacher answered with less confidence than the floor counts as a disagreement wherever the student
+    would answer it. `cutoffs` (Task.cutoffs, a yes/no task) with `Yc`, the teacher's distribution on each
+    calibration row, and `labels` ("false", "true"): the student agrees when its yes probability falls on the same
+    side of the cut-offs as the teacher's, and the routing score is its distance from the nearest cut-off."""
     if confidence_floor is not None and (yc_conf is None or len(yc_conf) != len(yc)):
         raise ValueError("confidence_floor needs the teacher's confidence for every calibration row (yc_conf)")
     if cutoffs is not None and (Yc is None or len(Yc) != len(Xc) or labels is None or "true" not in labels):
@@ -238,9 +242,12 @@ def _exit_with(server: int, every_s: float = 1.0) -> None:
     os._exit(1)
 
 
-def _init_worker(niceness: int, server: int) -> None:
-    """Lower the worker's priority, and end it when the server process dies: after a kill -9 (or the OOM
-    killer) a pool worker never sees its job queue close, and would otherwise live on, holding memory."""
+def _init_worker(niceness: int, server: int, workers: int) -> None:
+    """Lower the worker's priority, tell it how many of them share the CPUs, and end it when the server process dies:
+    after a kill -9 (or the OOM killer) a pool worker never sees its job queue close, and would otherwise live on,
+    holding memory."""
+    global _at_once
+    _at_once = workers
     _lower_priority(niceness)
     threading.Thread(target=_exit_with, args=(server,), daemon=True, name="jevstiller-exit-with-server").start()
 
@@ -250,7 +257,8 @@ def train_pool(workers: int = 2, niceness: int = 10) -> ProcessPoolExecutor:
 
     `workers` caps how many trainings run at once (the rest queue). Workers run at lower OS priority, so
     the scheduler always prefers serving threads: training soaks up idle CPU instead of competing for it.
-    Budget roughly `workers * Config.train_threads` cores for training.
+    Budget roughly `workers * Config.train_threads` cores for training. Where there are fewer, each worker gets an
+    equal share of them, rounded down but at least one, even while the others are idle.
 
     Workers start from a fresh interpreter (forkserver, or spawn where there is none), never by forking the
     server: before Python 3.14, Linux's default fork copied the live, multi-threaded server into each worker,
@@ -258,4 +266,4 @@ def train_pool(workers: int = 2, niceness: int = 10) -> ProcessPoolExecutor:
     worker: create it under `if __name__ == "__main__":` in scripts."""
     method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
     return ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context(method), initializer=_init_worker,
-                               initargs=(niceness, os.getpid()))
+                               initargs=(niceness, os.getpid(), workers))
