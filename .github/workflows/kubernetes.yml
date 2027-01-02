@@ -2,6 +2,8 @@ name: kubernetes
 # Every change to the Kubernetes file: does the server start with it, in a real cluster (kind, which the runner has)?
 # Up to 0.9.2 it never did, and nobody knew, because nothing tried. The image is built from the same commit.
 on:
+  push:
+    branches: [scratch-k8s-without]
   pull_request:
     paths:
       - deploy/kubernetes/**
