@@ -236,7 +236,6 @@ min_samples_per_class = 20
 min_calib_samples = 150
 shadow_min_samples = 150
 min_new_samples = 300
-train_threads = 1          # on one CPU, training with two takes 20 times as long
 ''')
         s = socket.socket()
         s.bind(("127.0.0.1", 0))

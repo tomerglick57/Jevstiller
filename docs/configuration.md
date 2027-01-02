@@ -62,7 +62,7 @@ The price is coverage. On the five benchmark datasets it was 4–12 points at a 
 | `shadow_min_samples` | `1000` | Requests a candidate runs alongside production before it's judged. |
 | `training` | `"background"` | `background`: a worker thread per task runs maintenance off the request path. `inline`: maintenance runs inside `classify_batch` (deterministic; for replays and tests). `manual`: only when you call `maintain()` / `train_now()`. |
 | `maintenance_interval_s` | `1.0` | Background mode: at most one maintenance pass per interval per task. |
-| `train_threads` | `2` | BLAS threads per fit (0 = library default, i.e. every core). An uncapped fit takes the CPU away from serving. |
+| `train_threads` | `2` | BLAS threads per fit, and never more than the CPUs the process may use. A container's CPU limit counts too, rounded down (`docker run --cpus`, a Kubernetes CPU limit; read from cgroup v2): with one CPU, a fit gets one thread. `0`: the library's default, i.e. every core. An uncapped fit takes the CPU away from serving. |
 
 ### Student and OOD gate
 

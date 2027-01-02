@@ -572,6 +572,25 @@ With an instant teacher and 8 callers (Python-bound path): 216 → ~1,900 req/s 
 
 Single runs on this machine varied by 2–4× (other load), hence the medians.
 
+## Training on one CPU (January 2027)
+
+`python benchmarks/training.py` trains in a low-priority worker process, as the server does, and then once more while one request is answered every 20 ms. Medians of 3 runs, before and after alternating (1 run with 10,000 rows), on GitHub's 4-CPU runners on 2027-01-02: x86-64 (AMD EPYC or Intel Xeon) and ARM64 (Neoverse N2 or V3), Python 3.12. Before and after always ran on the same machine; other rows and columns may come from another one. Before is 0.9.2, where a training got two BLAS threads (`train_threads`) on any machine. Now it gets at most one per CPU.
+
+Seconds per training, before → after:
+
+| Training | One CPU, x86-64 | One CPU, ARM64 | Container with `--cpus 1`, x86-64 | The same, ARM64 |
+|---|---|---|---|---|
+| 650 rows × 512, 5 classes (`--rows 650 --dim 512`) | 24.1 → 1.2 | 23.5 → 1.2 | 1.25 → 0.93 | 1.58 → 1.24 |
+| 2,500 rows × 384, 5 classes (the default: a first training) | 7.7 → 0.9 | 7.8 → 1.0 | 0.88 → 0.66 | 1.43 → 1.15 |
+| 2,500 rows × 384, 77 classes (`--classes 77`) | 12.9 → 3.4 | 14.5 → 12.3 | 5.2 → 3.9 | 14.5 → 12.8 |
+| 10,000 rows × 384, 77 classes (`--rows 10000 --classes 77`) | 18.5 → 13.2 | 38.3 → 32.2 | | |
+
+- **One CPU** (`taskset -c 0 python benchmarks/training.py`): two OpenBLAS threads wait for each other in busy loops, and on one CPU each wait lasts until the scheduler switches them. That usually adds about 10 ms to each pass over the data, whatever its size, so small trainings lose most.
+- **A container limited to one CPU** (`docker run --cpus 1`, as in the script, or a Kubernetes CPU limit of 1): the two threads run on two CPUs, so they don't wait like that. But together they use up the container's CPU time early in each 100 ms period, and then everything in it stops until the next one, answers included. While a training ran, the p90 of the answers was 18–36 ms (1.6 ms in one of the six cases), and now it is 1–3 ms. Single answers can still take 20 ms or more, because one thread and the answers together can also reach the limit.
+- **A limit is rounded down.** With `--cpus 1.5` on x86-64, one thread is as fast as two, and the p99 of the answers falls from 15–42 ms to ~1 ms. On ARM64 a training takes 1.3× as long, and answers hardly waited before either.
+- **Two and four CPUs:** nothing changes for one training at a time.
+- **Two trainings at once on two CPUs** still wait like that, because their four threads share two CPUs. The server trains two questions at once by default (`train_workers = 2`). With two `benchmarks/training.py` started together, a first training took 22 s on x86-64 and 7.0 s on ARM64, against 1.6 s and 1.1 s with `train_threads = 1`. That is the better setting there, although on ARM64 a training on its own then takes 1.1 s instead of 0.7 s (on x86-64 it makes no difference).
+
 ## Many tasks (P2.1)
 
 `python benchmarks/manager.py [--requests 60000]` — 1,000 tasks (clones of one trained task, 384-dim hash encoder), 50 hot tasks get 90% of traffic, `max_loaded=50`, 8 threads, one text per request.
