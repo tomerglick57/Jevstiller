@@ -578,7 +578,7 @@ def test_the_pytorch_encoders_load_the_pinned_commit(monkeypatch, tmp_path):
                                     set_verbosity=lambda level: None)
     fake_transformers = types.SimpleNamespace(AutoModel=Model, AutoTokenizer=Model, SiglipVisionModel=Model,
                                               utils=types.SimpleNamespace(logging=logging))
-    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=bool)))
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(get_num_threads=lambda: 1))
     monkeypatch.setitem(sys.modules, "transformers", fake_transformers)
     monkeypatch.setitem(sys.modules, "transformers.utils", fake_transformers.utils)
     cfg = tmp_path / "preprocessor_config.json"

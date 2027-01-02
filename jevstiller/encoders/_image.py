@@ -167,6 +167,7 @@ class OnnxImageEncoder:
         ort = load_onnxruntime()
 
         from ._hub import hub_file
+        from ._onnx import session_options
         self.repo, self.file, self.batch_size = repo, file, batch_size
         model_path = Path(hub_file(repo, file))
         for extra in (f"{file}_data", f"{file}.data"):  # large models keep their weights beside the graph
@@ -179,11 +180,7 @@ class OnnxImageEncoder:
         cpu = ["CPUExecutionProvider"]
         want = ["CUDAExecutionProvider", *cpu] if device in ("auto", "cuda") else cpu
         providers = [p for p in want if p in avail] or ["CPUExecutionProvider"]
-        so = ort.SessionOptions()
-        so.log_severity_level = 3
-        if threads:
-            so.intra_op_num_threads = threads
-        self.sess = ort.InferenceSession(str(model_path), so, providers=providers)
+        self.sess = ort.InferenceSession(str(model_path), session_options(ort, threads), providers=providers)
         self.device = "cuda" if providers[0].startswith("CUDA") else "cpu"
         self.input_name = self.sess.get_inputs()[0].name
         outs = [o.name for o in self.sess.get_outputs()]
@@ -225,7 +222,10 @@ class TorchImageEncoder:
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device, self.batch_size, self.model_name = device, batch_size, model_name
+        from ._hf import cap_threads
         from ._hub import checkpoint_id, require_cached, revision
+        if device == "cpu":
+            cap_threads(torch)
         require_cached(model_name)
         self.preprocess = _preprocessor(model_name, "torch")
         level = hf_logging.get_verbosity()

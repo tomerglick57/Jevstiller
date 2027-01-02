@@ -9,7 +9,7 @@ from threadpoolctl import threadpool_info
 
 import jevstiller._core as core
 import jevstiller._training as training
-from jevstiller import Config, Jevstiller, TeacherError
+from jevstiller import Config, Jevstiller, TeacherError, _cpus
 
 
 def _cfg(**kw):
@@ -208,10 +208,10 @@ def test_training_on_one_cpu_uses_one_blas_thread(tmp_path, task, world, teacher
 def test_a_containers_cpu_limit_counts(tmp_path, monkeypatch, limit, cpus):
     """`docker run --cpus 1` on a machine with four CPUs: the process sees all four, and the limit only in its cgroup."""
     monkeypatch.setattr(os, "process_cpu_count", lambda: 4, raising=False)      # Python 3.13; used if it exists
-    monkeypatch.setattr(training, "_CPU_LIMIT_FILE", tmp_path / "cpu.max")
+    monkeypatch.setattr(_cpus, "_LIMIT_FILE", tmp_path / "cpu.max")
     if limit:
         (tmp_path / "cpu.max").write_text(limit + "\n")
-    assert training._usable_cpus() == cpus
+    assert _cpus.usable_cpus() == cpus
     before = _blas_threads()
     with training._cap_blas(2):
         assert _blas_threads() in ({min(cpus, 2)}, set())
@@ -224,8 +224,8 @@ def test_without_an_affinity_every_cpu_counts(tmp_path, monkeypatch, found, cpus
     monkeypatch.delattr(os, "process_cpu_count", raising=False)
     monkeypatch.delattr(os, "sched_getaffinity", raising=False)
     monkeypatch.setattr(os, "cpu_count", lambda: found)
-    monkeypatch.setattr(training, "_CPU_LIMIT_FILE", tmp_path / "cpu.max")
-    assert training._usable_cpus() == cpus
+    monkeypatch.setattr(_cpus, "_LIMIT_FILE", tmp_path / "cpu.max")
+    assert _cpus.usable_cpus() == cpus
 
 
 def test_failed_fit_leaves_no_staging_dir(tmp_path, task, world, teacher, monkeypatch):

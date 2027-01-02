@@ -366,6 +366,8 @@ Swapping the encoder is a config change; it starts a new lineage (rows are keyed
 
 **One encoder per process.** The task manager shares one encoder across every task. `BatchingEncoder` wraps it so concurrent `encode` calls from many requests run as one batch: one worker thread, and calls that queue while it runs join the next batch. There is no added wait when idle, and batches grow under load, which a GPU needs. The CLI defaults to `small` (CPU-friendly); the library's `load_encoder()` defaults to `base`.
 
+**No more threads than CPUs.** On a CPU, ONNX Runtime starts a thread per core of the machine, even where the process may use fewer CPUs: in a container with a CPU limit, or under `taskset`. PyTorch doesn't see a container's limit either. Those threads then wait for each other, or use up the container's CPU time and all wait for more. So with such a limit the encoders use one thread per CPU they may use (`_cpus.py`, which training shares), and never two per core. Without one, the libraries' defaults stay. The number of threads doesn't change the embeddings, so it isn't part of the `id`.
+
 ### 7.4 Student head
 
 Multinomial logistic regression on the embedding, trained with cross-entropy against the teacher's **soft** distribution. Implemented in numpy with a hand-written optimiser (full-batch Adam) so there is no framework dependency on the inference path. *(roadmap)* An optional small MLP behind the same interface for tasks where linear is not enough.

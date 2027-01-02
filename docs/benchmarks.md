@@ -687,6 +687,31 @@ The script runs the encoder in its `BatchingEncoder` as the server does, with N 
 | AG News | 16 / 64 / 256 | 69 / 84 / 81 | 42 / 73 / 67 | 48 / 31 / 49 |
 | Synthetic | 16 / 64 / 256 | 157 / 179 / 171 | 152 / 195 / 189 | 144 / 149 / 177 |
 
+## The encoder on few CPUs (January 2027)
+
+`python benchmarks/encoders.py --sets banking77 --callers 1 16 64 --seconds 10`, in the Docker image of 0.9.2 with its CPUs limited by `docker run` (the whole command is in the script), on GitHub's 4-CPU runners on 2027-01-02. Before is 0.9.2, where ONNX Runtime chose the number of threads. Now the encoder gets at most one per CPU the process may use. Means of two runs of 8 to 10 seconds, before and after in turns on the same machine; other rows may come from another one (x86-64: AMD EPYC or Intel Xeon; ARM64: Neoverse N2).
+
+At low load, one caller sends a text every 20 ms, or as soon as the last one is done. 16 and 64 callers each send the next text as soon as the last one is done. Before → after:
+
+| Container | Processor | Low load, p50 / p90 | CPU time per text | 16 callers | 64 callers |
+|---|---|---|---|---|---|
+| `--cpus 1` | x86-64 | 10.8 / 80 → 8.4 / 13 ms | 47 → 9 ms | 34 → 87 texts/s | 41 → 109 texts/s |
+| | ARM64 | 29 / 83 → 16 / 27 ms | 51 → 18 ms | 28 → 37 | 37 → 49 |
+| `--cpuset-cpus 0` | x86-64 | 15 / 22 → 6.6 / 9.7 ms | 20 → 7 ms | 68 → 146 | 86 → 161 |
+| | ARM64 | 75 / 124 → 18 / 30 ms | 84 → 20 ms | 12 → 38 | 16 → 48 |
+| `--cpus 2` | x86-64 | 7.2 / 48 → 6.8 / 10 ms | 55 → 27 ms | 62 → 126 | 71 → 164 |
+| | ARM64 | 8.1 / 51 → 10.8 / 16 ms | 56 → 32 ms | 60 → 75 | 79 → 91 |
+| no limit (4 CPUs) | x86-64 | 5.3 / 9.0 → 5.4 / 8.8 ms | 66 → 66 ms | 152 → 160 | 188 → 181 |
+| | ARM64 | 6.2 / 10 → 6.2 / 10 ms | 65 → 66 ms | 141 → 135 | 167 → 166 |
+
+- **Why:** ONNX Runtime starts a thread per core of the machine (on some AMD processors two), whatever the process may use. After each text, they keep waiting for the next one in a busy loop. In a container with a CPU limit they use up its CPU time early in each 100 ms period, and then everything in it stops until the next one. On a single CPU they wait for each other.
+- **With `--cpus 2`** the encoder gets two threads. One (`-e ORT_INTRA_OP_NUM_THREADS=1`) was slower: on an AMD EPYC 7763 10 / 14 instead of 6.1 / 9.1 ms at low load and 77 instead of 127 texts/s with 16 callers, on ARM64 19 / 29 instead of 11 / 16 ms and 36 instead of 74 texts/s. GitHub's x86-64 runners have two cores, so on most of them ONNX Runtime chose two threads before too, and nothing changes there. The row above is the AMD EPYC 7763, where it was four.
+- **Machines with more CPUs were hit harder**, because more threads shared the same limit. On a 16-CPU machine with other work on it, where ONNX Runtime starts 8 threads, `--cpus 2` went from 95 / 101 to 28 / 47 ms at low load, and from 20 to 45 texts/s with 16 callers.
+- **The price: a text that comes alone takes a little longer.** With five texts a second (`--callers 1 --every-ms 200`) the old threads rarely used up the CPU time. There, `--cpus 1` went from 7.5 / 10 to 10 / 14 ms on x86-64, and from 12 / 20 to 18 / 31 ms on ARM64.
+- **A limit is rounded down**, so `--cpus 1.5` gives one thread. At low load that costs less CPU time than two (11 instead of 27 ms per text on x86-64, 20 instead of 31 on ARM64), which leaves more for trainings and the rest of the server. But two embed more under load, and one can embed less than before. With 16 callers, before, with one and with two threads: 39, 74 and 97 texts/s on an AMD EPYC 7763; 99, 91 and 107 on an Intel Xeon 8370C; 46, 37 and 54 on ARM64 (Neoverse V3). `ORT_INTRA_OP_NUM_THREADS=2` gives you two.
+- **The embeddings are the same**, and so are the encoder ids: with `--embeddings` and `--same-as`, the largest difference is 0.0 on 2,048 texts of each of the four sets, with `--cpus 1`, `2`, `3` and no limit, on x86-64 and ARM64.
+- **PyTorch on a CPU** (`--backend torch`) takes the CPUs of `--cpuset-cpus` into account by itself, but not a container's limit. With `--cpus 1`, low load went from 15 / 60 to 19 / 24 ms on x86-64 and from 92 / 97 to 32 / 41 ms on ARM64 (one run each). Its embeddings are the same too.
+
 ## Soak (P6.6)
 
 `python benchmarks/soak.py --minutes 40` → `experiments/results/soak.json`

@@ -24,40 +24,20 @@ import numpy as np
 from threadpoolctl import threadpool_limits
 
 from ._calibrate import RoutingPolicy, fit_policy, threshold_grid
+from ._cpus import usable_cpus
 from ._ood import KnnOOD
 from ._student import LinearStudent
 from ._task import noul_labels, noul_scores
 
 FIT_PARAMS = ("budget", "delta", "ood_quantile", "ood_k", "epochs", "l2", "patience", "seed", "threads",
               "confidence_floor", "cutoffs")
-_CPU_LIMIT_FILE = Path("/sys/fs/cgroup/cpu.max")         # a container's own (cgroup v2): "<quota> <period>"
-
-
-def _usable_cpus() -> int:
-    """How many CPUs this process may use. A container's CPU limit (`docker run --cpus`, Kubernetes) doesn't show in
-    the affinity: it allows so much CPU time per period, on any CPU, and once that is used up, the whole container
-    waits for the next period, serving too. So 1.5 CPUs count as one: two threads would use the time up."""
-    if hasattr(os, "process_cpu_count"):                 # Python 3.13
-        cpus = os.process_cpu_count()
-    elif hasattr(os, "sched_getaffinity"):               # not on macOS and Windows
-        cpus = len(os.sched_getaffinity(0))
-    else:
-        cpus = os.cpu_count()
-    cpus = cpus or 1
-    try:
-        quota, period = _CPU_LIMIT_FILE.read_text().split()
-        if quota != "max":
-            cpus = min(cpus, int(quota) // int(period))
-    except (OSError, ValueError):                        # no such file: no limit
-        pass
-    return max(cpus, 1)
 
 
 def _cap_blas(threads: int) -> threadpool_limits:
     """A context with at most `threads` BLAS threads (0: no cap), and never more than there are CPUs. Two OpenBLAS
     threads on one CPU wait for each other in a busy loop until the scheduler switches them, thousands of times per
     fit: a small one took 20 times as long as with one thread."""
-    return threadpool_limits(limits=min(threads, _usable_cpus()) if threads > 0 else None, user_api="blas")
+    return threadpool_limits(limits=min(threads, usable_cpus()) if threads > 0 else None, user_api="blas")
 
 
 @dataclass
