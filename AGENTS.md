@@ -59,4 +59,5 @@ uv sync --extra dev        # or: python -m pip install -e ".[dev]"
 - **The guarantee:** the rules in CONTRIBUTING.md, "Rules that keep the guarantee honest", are not optional. Nothing tuned on calibration rows; every number in the docs reproducible.
 - **Security fixes:** each one gets a regression test (`tests/test_audit_run*.py`).
 - **Commit trailer:** commits made with an AI assistant end with `Assisted-by: <tool and model> <email>`, not `Co-Authored-By` (CONTRIBUTING.md, "How this project is built").
+- **Releases:** a tag publishes at once, and PyPI takes no version twice. Start `.github/workflows/release-check.yml` before the tag and again after it; its first lines say how.
 - **`.github/`:** changes there need the code owner's review.

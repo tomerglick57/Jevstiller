@@ -1,0 +1,116 @@
+name: release-check
+# Start it by hand before every release, and again after it (Actions > release-check > Run workflow, or with gh):
+#   gh workflow run release-check.yml -f old=0.9.3                before: main (or --ref BRANCH), built here
+#   gh workflow run release-check.yml -f old=0.9.3 -f new=0.9.4   after: 0.9.4, as published
+# Before, because a tag publishes at once, and PyPI takes no version twice. After, because what was published is what
+# people get. It publishes nothing. It leaves out what the other workflows check on every change: the test suite and
+# installs from this repository (ci.yml), and before a release the smoke test of the image (docker.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      old:
+        description: The published version before it, e.g. 0.9.3
+        required: true
+      new:
+        description: The published version to check, e.g. 0.9.4. Before a release, leave this empty
+  pull_request:                         # a change to the check itself: as before a release, against the newest one
+    paths:
+      - deploy/upgrade_test.py
+      - .github/workflows/release-check.yml
+
+run-name: ${{ inputs.old && format('{0} against {1}', inputs.new || github.ref_name, inputs.old) }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/tomerglick57/jevstiller
+  OLD: ${{ inputs.old }}                # empty in a pull request: the newest release
+  NEW: ${{ inputs.new }}                # empty: this commit
+
+jobs:
+  image:
+    name: Docker image, ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - name: The new image, as published or built here
+        run: |
+          if [ "$NEW" ]; then docker pull "$IMAGE:$NEW"; docker tag "$IMAGE:$NEW" jevstiller:new
+          else docker build -t jevstiller:new .; fi
+      - if: inputs.new
+        run: python3 deploy/smoke_test.py jevstiller:new
+      - if: ${{ !cancelled() }}         # also after a failed smoke test: all problems of a release at once
+        run: python3 deploy/upgrade_test.py "$IMAGE:${OLD:-latest}" jevstiller:new
+
+  pip:
+    name: pip, ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - name: Wait until pip finds the new version        # its index can lag some minutes behind a release
+        if: inputs.new
+        run: |
+          for i in 1 2 3; do
+            until python3 -m pip download -q --no-deps --no-cache-dir -d "$RUNNER_TEMP" "jevstiller==$NEW"; do
+              sleep 10
+            done
+          done
+      - name: Install the old version, then upgrade it
+        run: |
+          docker build -t pip:old - <<EOF
+          FROM python:3.14-slim
+          RUN pip install --no-cache-dir jevstiller${OLD:+==$OLD}
+          RUN ORT_DISABLE_TELEMETRY=1 python -c "from jevstiller import load_encoder; load_encoder('small')"
+          # without it, a start asks the Hugging Face Hub about the model (docs/security.md, "Outgoing connections")
+          ENV HF_HUB_OFFLINE=1
+          ENTRYPOINT ["jevstiller"]
+          EOF
+          docker build -t pip:new -f - . <<EOF
+          FROM pip:old
+          COPY . /src
+          RUN pip install --no-cache-dir --upgrade ${NEW:+jevstiller==}${NEW:-/src}
+          EOF
+      - run: python3 deploy/upgrade_test.py pip:old pip:new
+
+  install:                              # fresh installs on every supported Python; before a release, ci.yml does that
+    if: inputs.new
+    uses: ./.github/workflows/install.yml
+    with:
+      version: ${{ inputs.new }}
+
+  files:
+    name: Compose and Kubernetes files
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - name: The files of the release, which have to name its image
+        if: inputs.new
+        run: |
+          git fetch -q --depth 1 origin tag "v$NEW"
+          git checkout "v$NEW" -- docker-compose.yml deploy/jevstiller.toml deploy/kubernetes
+          for f in docker-compose.yml deploy/kubernetes/jevstiller.yaml; do grep -H "image: $IMAGE:$NEW" $f; done
+      - name: Before a release, an image built here takes the place of the one they name
+        if: ${{ !inputs.new }}
+        run: |
+          docker build -t jevstiller:new .
+          docker tag jevstiller:new "$(docker compose config --images)"
+      - name: docker compose up, as in docs/deploy.md
+        run: |
+          openssl rand -hex 32 > deploy/admin-token.txt
+          docker compose up -d --wait || { docker compose logs; exit 1; }
+          docker compose exec jevstiller jevstiller admin stats
+          docker compose down -v
+      - if: ${{ !cancelled() }}
+        run: python3 deploy/kubernetes_test.py ${{ !inputs.new && 'jevstiller:new' || '' }}
