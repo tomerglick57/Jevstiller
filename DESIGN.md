@@ -804,7 +804,7 @@ v2's MVP list was built in full, except the `shadow` *mode* (shadow exists as a 
 | Task manager, admission, LRU/memory limits, scheduler, shared batching encoder, OOD cap | done (P2) |
 | Drop-in proxy, key verification, tenancy (shared / per key), contract tests with the real SDK | done (P3, P4.1–P4.2, P6.1) |
 | Live Jev validation | done: see §15.5 (P0) |
-| Access controls, tenancy map, data retention, TLS; three security audits (12, 15 and 8 findings, all fixed: docs/security.md) | done (P4) |
+| Access controls, tenancy map, data retention, TLS; five security audits (12, 15, 8, 7 and 9 findings, all fixed but one, which is documented: docs/security.md) | done (P4, 0.5.1, 0.6.0) |
 | Config file, metrics, JSON logs, admin API and CLI, status page, Docker/compose/Kubernetes, readiness, backup/restore | done (P5) |
 | Chaos, concurrency, load and 24-hour soak tests, and the fixes they found | done (P6) |
 | Bounded disk: old versions (`keep_versions`) and rows nothing reads any more are deleted (§7.2, §7.10) | done (0.3.4) |
