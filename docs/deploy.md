@@ -20,7 +20,8 @@ curl -s localhost:8080/readyz
 About the image:
 - Published for every release for linux/amd64 and linux/arm64: `ghcr.io/tomerglick57/jevstiller:<version>` (also `:<major>.<minor>` and `:latest`), with build provenance and an SBOM attached.
 - CPU, ONNX Runtime, bge-small baked in. It runs as uid 10001, with `/data` as the volume, and needs no network except to Jev: with a model baked in, it never contacts the Hugging Face Hub ([Models and the network](#models-and-the-network)).
-- It works with a read-only root filesystem when `/tmp` is writable, and with all capabilities dropped. `deploy/smoke_test.py` checks this, and more, against any image: `python deploy/smoke_test.py ghcr.io/tomerglick57/jevstiller:0.9.2`. CI runs it on every image build, on amd64 and on arm64.
+  - **Up to 0.9.2, ONNX Runtime in the image also sends usage reports to Microsoft**, without any request text or key. Add `-e ORT_DISABLE_TELEMETRY=1` to turn that off. Later images don't send them ([ONNX Runtime's telemetry](security.md#onnx-runtimes-telemetry)).
+- It works with a read-only root filesystem when `/tmp` is writable, and with all capabilities dropped. `deploy/smoke_test.py` checks this, and more, against any image: `python deploy/smoke_test.py <image>`. CI runs it on every image build, on amd64 and on arm64.
 
 To build it yourself: `docker build -t jevstiller .`. Every package in the build is hash-checked: the dependencies from `uv.lock`, and the build tools (the build backend, `build`, `uv`) from `build-requirements.txt`. The project is built without build isolation, so nothing unpinned is fetched. Build arguments: `PRELOAD_ENCODER` (default `small`; `base`, or empty, which downloads on first start), `PRELOAD_IMAGES` (default none; an image encoder such as `siglip`, with `EXTRAS=images`), `EXTRAS` (default none; `gpu` adds PyTorch, `images` adds Pillow), `PYTHON=3.12`.
 
@@ -149,7 +150,7 @@ Measured on a 16-vCPU VM (docs/benchmarks.md):
 | CPU | Serving is about 2–5 ms of CPU per locally answered request with a real encoder, plus training bursts capped at `train_workers × 2` cores (low priority). 2–4 cores cover hundreds of requests per second. |
 | Memory | ~70 MB base, the encoder (~150 MB for bge-small ONNX), and ~2–8 MB per loaded task (`max_loaded`, default 64). Plan 2 GB, and cap it with `max_memory_mb`. Set `max_loaded` above the number of tasks that are active at once: below it, tasks reload from disk many times a second. That is safe (memory stays flat: a 20-minute soak with 20 active tasks and `max_loaded = 12` held ~160 MB, and the audit and calibration draws continue across reloads) but costs CPU and disk reads, and slows each task's learning. |
 | Disk | Per task, bounded. The store keeps at most ~80,000 rows (`max_train_samples` + `max_calib_samples` + `keep_local_rows`) of ~3–4 KB each (text, embedding, answers and indexes): ~300 MB for a busy task, less for a quiet one. Add ~8 MB per kept model version (production, shadow and at most `keep_versions`, 3, of each finished state). `idle_ttl_days` deletes tasks nobody uses. |
-| Network | Only to the upstream (`api.typesafe.ai:443`) and from the callers. |
+| Network | To the upstream (`api.typesafe.ai:443`) and from the callers. Nothing else from an image with its models baked in ([outgoing connections](security.md#outgoing-connections)). |
 
 ## Upgrade
 

@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from ._hf import default_pooling, length_batches
+from ._ort import load_onnxruntime
 
 
 def batch_tokenizer(tok, max_length: int):
@@ -27,7 +28,7 @@ class OnnxEncoder:
     def __init__(self, repo: str = "Xenova/bge-small-en-v1.5", file: str = "onnx/model.onnx",
                  device: str = "auto", pooling: str | None = None, max_length: int = 256,
                  batch_size: int | None = None):
-        import onnxruntime as ort
+        ort = load_onnxruntime()
         from tokenizers import Tokenizer
 
         from ._hub import hub_file

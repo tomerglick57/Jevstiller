@@ -7,6 +7,7 @@ Runs the image on a private Docker network next to a mock Jev (this script, run 
 - the task is admitted and recorded (admin API), and /metrics needs the admin token;
 - neither CA bundle in the image (certifi's, the system's) trusts a root whose intermediates' keys are public, and
   the image has no pip;
+- ONNX Runtime's telemetry is off, in the server and in the image;
 - the models: with any baked in, the image is offline (it needs no network except to Jev), so with no network at all
   it gets ready with each model it has, and a model it doesn't have (another text encoder, an image encoder, images
   without Pillow) stops it at start with a message naming the build argument, not a traceback. With none baked in,
@@ -203,6 +204,13 @@ def run_checks(image: str, name: str, base: str, label: str, has: dict) -> None:
               + "".join(f"; trusts {COMPROMISED_ROOTS[b]}" for b in bad))
     check(docker("exec", name, "python", "-c", "import importlib.util; print(importlib.util.find_spec('pip'))")
           == "None", "no pip in the image")
+    # with its telemetry on, ONNX Runtime makes these files as soon as it is imported, before it sends anything: the
+    # server, or this probe, which doesn't go through jevstiller
+    probe = ("import onnxruntime, pathlib\n"
+             "files = [f for d in ('/data', '/tmp') for f in pathlib.Path(d).rglob('*')]\n"
+             "print(*(f for f in files if f.name in ('deviceid', '.ses')))")
+    left = docker("exec", name, "python", "-c", probe)
+    check(not left, "ONNX Runtime's telemetry is off" + (f": it made {left}" if left else ""))
 
     status, headers, body = http("POST", f"{base}/v1/systemone", REQUEST, {"authorization": f"Bearer {KEY}"})
     answer = json.loads(body)
