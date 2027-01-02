@@ -16,8 +16,8 @@ abstract: >-
 authors:
   - family-names: Glick
     given-names: Tomer
-version: 0.9.2
-date-released: 2026-12-25
+version: 0.9.3
+date-released: 2027-01-02
 license: Apache-2.0
 repository-code: "https://github.com/tomerglick57/Jevstiller"
 url: "https://jevstiller.pages.dev"

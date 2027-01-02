@@ -124,6 +124,15 @@ and its own Jev key.
 - **A newer `filelock` in the Docker image,** without the 30 advisories (low and moderate) of the old one. The code is
   the same as in 0.9.1.
 
+**0.9.3:**
+- **No more usage reports to Microsoft.** ONNX Runtime, which runs the text encoder, sent them by default, without any
+  request text or key ([what was sent](/proxy/security/#onnx-runtimes-telemetry)).
+- **Servers and containers with few CPUs are faster:** trainings and the text encoder no longer start more threads
+  than there are CPUs. With one CPU, a question's first training takes about 1 second instead of 8.
+- **The Kubernetes file works.** With it, the server stopped at start until now.
+- **ARM64 is tested:** the test suite runs on it, and a release publishes the arm64 image that was tested.
+- **The TypeSafe JavaScript SDK is tested** against the proxy.
+
 ## Next
 
 - **A tolerance for yes/no answers.** Since 0.5 a `noul` answer is covered for its side of your cut-off. For

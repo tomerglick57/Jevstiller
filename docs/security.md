@@ -46,10 +46,10 @@ Nothing else. Up to 0.9.2 there was one more, which these pages didn't mention:
 
 ### ONNX Runtime's telemetry
 
-ONNX Runtime, the library that runs the text encoder, sends usage reports to Microsoft (`mobile.events.data.microsoft.com:443`). Its packages for Linux and for Macs with Apple silicon have done this by default since version 1.29 (August 2026). Jevstiller now turns it off. **No text, question, label or API key was in the reports.**
+ONNX Runtime, the library that runs the text encoder, sends usage reports to Microsoft (`mobile.events.data.microsoft.com:443`). Its packages for Linux and for Macs with Apple silicon have done this by default since version 1.29 (August 2026). Since 0.9.3, Jevstiller turns it off. **No text, question, label or API key was in the reports.**
 
 - **Affected:** every Docker image up to 0.9.2, and every `pip` install up to 0.9.2 with ONNX Runtime 1.29 or later (`pip show onnxruntime`) on Linux or a Mac with Apple silicon. `--encoder hash` and the PyTorch encoders don't use ONNX Runtime.
-- **To turn it off there,** upgrade, or set `ORT_DISABLE_TELEMETRY=1`. In Docker, remove the container and start it again with `docker run -e ORT_DISABLE_TELEMETRY=1 ...` (with a volume for `/data`, as in our commands, it keeps what it has learned). With `pip`, stop the server and run `export ORT_DISABLE_TELEMETRY=1` before `jevstiller serve`. You can also block that host: nothing needs it.
+- **To turn it off there,** upgrade, or set `ORT_DISABLE_TELEMETRY=1`. In Docker, remove the container and start it again with `docker run -e ORT_DISABLE_TELEMETRY=1 ...` (with a volume for `/data`, as in our commands, it keeps what it has learned). In Compose or Kubernetes, add the variable to the container's environment. With `pip`, stop the server and run `export ORT_DISABLE_TELEMETRY=1` before `jevstiller serve`. You can also block that host: nothing needs it.
 - **What was sent,** about ten seconds after each start:
   - ONNX Runtime's version, the operating system, the processor and memory, and whether it is a container or a virtual machine; from a Mac also its model and language;
   - the path of the Python program that runs the server, without its arguments (from a Mac only its name). In the image it is always the same. Elsewhere it can contain a user name, as in `/home/ana/.venv/bin/python`;
