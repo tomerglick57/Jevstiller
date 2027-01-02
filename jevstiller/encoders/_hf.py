@@ -5,6 +5,17 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from .._cpus import usable_cpus
+
+
+def cap_threads(torch) -> None:
+    """At most one PyTorch thread per CPU this process may use, for the whole process. PyTorch starts one per core and
+    doesn't look at a container's CPU limit: its threads used up the container's CPU time, and then every text waited
+    for the next period (as in `_onnx.session_options`)."""
+    cpus = usable_cpus()
+    if torch.get_num_threads() > cpus:
+        torch.set_num_threads(cpus)
+
 
 def default_pooling(model_name: str) -> str:
     return "cls" if "bge" in model_name.lower() else "mean"
@@ -29,6 +40,8 @@ class TorchEncoder:
         self.max_length, self.batch_size = max_length, batch_size
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
+        if device == "cpu":
+            cap_threads(torch)
         self.device = device
         from ._hub import checkpoint_id, require_cached, revision
         require_cached(model_name)

@@ -28,7 +28,7 @@ To build it yourself: `docker build -t jevstiller .`. Every package in the build
 1. Build on a CUDA base image with `--build-arg EXTRAS=gpu` (adds PyTorch), e.g. start from `nvidia/cuda:13.4.3-cudnn-runtime-ubuntu24.04` and install Python 3.12 (Ubuntu 24.04's `python3`). CUDA images aren't rebuilt for every Ubuntu security update, so run `apt-get update && apt-get -y upgrade` in the build, and rebuild regularly.
 2. Run with `--gpus all`. With CUDA available, the encoder runs on PyTorch automatically.
 
-The encoder is the only GPU user. On CPU, bge-small encodes about 1.6–7 ms per text. Measured student-path throughput on CPU is about 130 messages/s per process, bounded by the encoder; a GPU raises it to ~2,000/s.
+The encoder is the only GPU user. On a 16-CPU machine, bge-small encodes about 1.6–7 ms per text, and the measured student-path throughput is about 130 messages/s per process, bounded by the encoder; a GPU raises it to ~2,000/s. For fewer CPUs, see [Sizing](#sizing).
 
 ### docker compose
 
@@ -142,11 +142,11 @@ docker run -e JEVSTILLER_IMAGES=siglip -p 8080:8080 -v jevstiller-data:/data jev
 
 ### Sizing
 
-Measured on a 16-vCPU VM (docs/benchmarks.md):
+Measured on a 16-vCPU VM, and the CPU on servers with 1 to 4 CPUs (docs/benchmarks.md):
 
 | Resource | Guide |
 |---|---|
-| CPU | Serving is about 2–5 ms of CPU per locally answered request with a real encoder, plus training bursts capped at `train_workers × 2` cores (low priority). 2–4 cores cover hundreds of requests per second. |
+| CPU | Most of it goes to the text encoder. One CPU embeds about 90–160 short messages per second on x86-64 and 40–50 on ARM64, and two CPUs 120–380 and 75–90 ([benchmarks](benchmarks.md#the-encoder-on-few-cpus-january-2027)). The rest of a locally answered request takes a few more ms of CPU. What the encoder has no time for is forwarded to Jev. Trainings come on top, in bursts of up to `train_workers × 2` cores at low priority. Start with 2–4 CPUs, and take more on ARM64 or for hundreds of requests per second. |
 | Memory | ~70 MB base, the encoder (~150 MB for bge-small ONNX), and ~2–8 MB per loaded task (`max_loaded`, default 64). Plan 2 GB, and cap it with `max_memory_mb`. Set `max_loaded` above the number of tasks that are active at once: below it, tasks reload from disk many times a second. That is safe (memory stays flat: a 20-minute soak with 20 active tasks and `max_loaded = 12` held ~160 MB, and the audit and calibration draws continue across reloads) but costs CPU and disk reads, and slows each task's learning. |
 | Disk | Per task, bounded. The store keeps at most ~80,000 rows (`max_train_samples` + `max_calib_samples` + `keep_local_rows`) of ~3–4 KB each (text, embedding, answers and indexes): ~300 MB for a busy task, less for a quiet one. Add ~8 MB per kept model version (production, shadow and at most `keep_versions`, 3, of each finished state). `idle_ttl_days` deletes tasks nobody uses. |
 | Network | Only to the upstream (`api.typesafe.ai:443`) and from the callers. |
